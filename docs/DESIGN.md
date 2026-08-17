@@ -565,7 +565,18 @@ date carries weight, such as an end-of-support warning. It is offered as the bes
 hardware with no better one — never as a current, maintained system.
 
 `dism.exe` validation must read the binary's real version via the native Windows API (do not
-parse stdout, and trust the registry only for the install path, never for the version).
+parse stdout, and trust the registry only for the install path, never for the version). Two
+findings from implementing this, both verified on a live system:
+
+- **Only the build number is usable.** `Dism.exe` on Windows 10 reports `6.2.19041.3636` in
+  its `VS_FIXEDFILEINFO` resource, while the string resource says `10.0.19041.1`. Many Windows
+  components keep that legacy major/minor. Servicing decisions must therefore compare build
+  numbers alone; a check on major version would reject every valid DISM.
+- **`MinDISMBuild` is the servicing family base, not the image build.** Builds 19041 through
+  19045 share one servicing family, so DISM 19041 services a 19044 image correctly. Comparing
+  the host DISM against the *image* build would reject a working toolchain — LTSC 2021 is
+  build 19044 but its `min_dism_build` is 19041. LTSC 2024 is a genuinely different family,
+  which is why a stock Windows 10 host cannot service 26100 without the ADK.
 
 ---
 
