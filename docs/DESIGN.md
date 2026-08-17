@@ -56,9 +56,36 @@ Reasons:
 
 **"Legacy" section (future phase, with disclaimer):**
 - Windows 8.1, 8, 7, XP, older Server releases.
-- Download + hash verification only. No update slipstreaming — these do not receive modern
-  CUs (the monthly CU model started with Windows 10) and their image format is incompatible
-  with the modern pipeline.
+- **Correction to an earlier claim in this document:** it stated these "do not receive modern
+  CUs (the monthly CU model started with Windows 10)". That is wrong. The Monthly Rollup
+  model covers Windows 7 and 8.1 from October 2016, and both have a final rollup sitting in
+  the catalog today — verified 2026-08:
+
+  | Product | Final rollup | Frozen since |
+  |---|---|---|
+  | Windows 7 SP1 x64 | KB5022338 | January 2023 (end of ESU) |
+  | Windows 8.1 x64 | KB5022352 | January 2023 (end of support) |
+
+  So the LTSB 2015 argument applies here too: Windows Update can no longer serve these, which
+  makes offline slipstreaming the only route to a patched install.
+- **The real blockers are different, and they are why this stays post-MVP:**
+  1. **SHA-2 prerequisite chain (Windows 7).** RTM/SP1 media only understands SHA-1 code
+     signing; KB4474419 (SHA-2 support) and SSU KB4490628 must land before any 2019+ update.
+     Structurally this is another checkpoint chain, which the `apply_order` model already
+     expresses — this part is not the problem.
+  2. **ESU gating (Windows 7), and it splits at January 2020.** Everything up to KB4534310
+     (2020-01) is ordinary servicing with no gate — roughly four years of patches over the
+     original SP1 media, obtainable with no special handling. The 2020-01 → 2023-01 rollups
+     are Extended Security Updates, and Windows 7's gate is **in the package itself**, not
+     only in the Windows Update service: without the ESU preparation packages and a valid MAK
+     key, installation fails as "not applicable". Circumventing that is out of scope per §4.
+     **Therefore, if Windows 7 support is ever built, target January 2020 as the ceiling.**
+     It is clean, needs no bypass, and still delivers most of the value.
+  3. **DISM host support matrix.** Servicing a 6.1/6.3 image from a Windows 11 host is
+     outside Microsoft's supported combinations. This is the genuine engineering blocker and
+     needs its own validation before committing to it.
+- Given (2) and (3), Legacy stays **download + hash verification only** in the near term —
+  but as a scoping decision, not because slipstreaming is impossible.
 - Complementary idea for Windows 7: link to **VxKex** (github.com/i486/VxKex — verify this is
   the correct repo, there was an impersonation incident) as an optional post-install
   recommendation, not integrated into the core. It is a runtime API compatibility layer, not
@@ -78,6 +105,48 @@ the LTSC engine is mature and proven.
 - Any other source verifiable by SHA256
 
 **Non-negotiable rule:** always verify the hash before continuing the pipeline.
+
+### Scope boundary: activation is a separate product, not a forbidden one
+
+Kintsugi downloads genuine Microsoft binaries and applies them using Microsoft's documented
+procedure. It does not handle activation or licensing. **This is a scope decision, not a
+legal one**, and the distinction matters because an earlier draft of this section got it
+wrong in both directions.
+
+**What is not a licensing question at all:** obtaining update packages. Update Catalog
+downloads are public and unauthenticated. The clearest proof is that **KB5120249 serves both
+19044 (LTSC 2021, supported to 2027) and 19045 (22H2) — it is the same file we already
+download.** Supporting consumer 22H2 is therefore a purely technical decision, gated on
+multi-edition WIM handling and build↔CU matching (§13, item 1), with no licensing dimension
+whatsoever.
+
+**Why activation still stays out:** not risk — MAS is open source, has been on GitHub for
+years, and is widely used. The reason is identity and maintenance. Activation is MAS's entire
+purpose; it is the thing its users seek it out for and the thing it is best at. Reimplementing
+it inside an ISO updater inherits an ongoing arms race that is not this project's, and the
+user ends up on the better-tested tool anyway. A pointer costs nothing and preserves exactly
+the same freedom of choice.
+
+Third-party tools in that space are referenced the same way VxKex is: a pointer the user may
+follow, never an integration.
+
+**Note on relying on other projects as precedent:** MAS survives because Microsoft has not
+pursued it, which is evidence about enforcement behaviour, not a grant of permission.
+Tolerated is not the same as sanctioned. Kintsugi's posture is deliberately *less* exposed
+than that, and it does not need to match it to serve the same users.
+
+### What actually keeps this project distributable
+
+Three properties, all already true of the design, and none of which should be traded away:
+
+1. **No redistribution of Microsoft binaries.** Packages are fetched by the user directly from
+   Microsoft's own CDN; Kintsugi ships URLs and hashes, never content. This is the strongest
+   protection the project has.
+2. **No circumvention bundled.** §4.
+3. **No hosted ISOs.** Sources are linked, not mirrored.
+
+Under those three, Kintsugi is an automation of a procedure Microsoft itself publishes (§8) —
+the same category as any number of deployment tools that exist unremarkably.
 
 ---
 
@@ -485,8 +554,14 @@ browser vendor support for build 10240 specifically — Chrome and Firefox both 
 "Windows 10 or later", but neither commits to the original 1507 build.)
 
 **Required UI treatment:** the edition must carry a persistent `end_of_support` flag showing
-the exact date (2025-10-14) and the final revision it can reach, with an explicit
-acknowledgement step before the build starts. It is offered as the best available option for
+the exact date and the final revision it can reach, with an explicit acknowledgement step
+before the build starts.
+
+**Date presentation rule (applies UI-wide):** dates are stored in `catalog.json` as ISO
+`YYYY-MM-DD`, because that is unambiguous and sorts correctly. Dates *shown to the user* are
+written out with the month as a word — `14 October 2025`, not `2025-10-14` or `10/14/2025`.
+Numeric formats invite day/month ambiguity, which matters most on exactly the screens where a
+date carries weight, such as an end-of-support warning. It is offered as the best available option for
 hardware with no better one — never as a current, maintained system.
 
 `dism.exe` validation must read the binary's real version via the native Windows API (do not
