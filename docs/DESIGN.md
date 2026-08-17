@@ -431,10 +431,63 @@ the module — a style decision, not a blocker.
 
 | Edition | Build | Year | Patch Strategy |
 |---|---|---|---|
-| Windows 10 Enterprise LTSB 2016 | 14393 | 2016 | Separate SSU+LCU |
-| Windows 10 Enterprise LTSC 2019 | 17763 | 2019 | Separate SSU+LCU |
-| Windows 10 Enterprise LTSC 2021 | 19044 | 2021 | Combined SSU+LCU |
-| Windows 11 Enterprise LTSC 2024 | 26100 | 2024 | Combined SSU+LCU |
+| Edition | Build | SSU handling (verified against the live catalog, 2026-08) |
+|---|---|---|
+| Windows 10 Enterprise LTSB 2015 | 10240 | Separate SSU, frozen — **end of support 2025-10-14** |
+| Windows 10 Enterprise LTSB 2016 | 14393 | Separate SSU, **re-published monthly** (KB5120236 in 2026-08) |
+| Windows 10 Enterprise LTSC 2019 | 17763 | **One-time** SSU prerequisite (KB5005112, 2021-08 — the last standalone SSU published); combined thereafter |
+| Windows 10 Enterprise LTSC 2021 | 19044 | Combined SSU+LCU |
+| Windows 11 Enterprise LTSC 2024 | 26100 | Combined SSU+LCU, plus a checkpoint chain |
+
+The original "pre-2004 means separate SSU" rule was **too coarse**. Empirically each build
+behaves differently, and 17763's one-time prerequisite is structurally the same idea as
+26100's checkpoint. This is precisely why SSU/LCU sequencing lives in `catalog.json` as data
+with explicit `apply_order`, not as version comparisons in code.
+
+### Servicing complexity is U-shaped, and it dictates implementation order
+
+Complexity does not increase with age — it is lowest in the middle:
+
+```
+  10240    14393    17763    19044    26100
+  ██████   █████    ███      █        ██████
+  sep SSU  monthly  one-time  combined  combined
+  + EOL    SSU      SSU       only      + checkpoint chain
+                                        + Setup/SafeOS DU
+                                        + setuphost.exe
+```
+
+Newer builds are complex because Microsoft **added** machinery (checkpoints to shrink
+downloads, Dynamic Update for setup binaries, the 24H2 `setuphost.exe` split). Older builds
+are complex because they **lack** the combined package and need manual SSU sequencing.
+**19044 sits at the minimum:** new enough to have a combined SSU+LCU, old enough to predate
+checkpoints.
+
+**Therefore, build and validate the pipeline against 19044 first.** It exercises mount →
+inject → cleanup → export → repack with the fewest moving parts, so a failure there is a
+real pipeline bug rather than an edition quirk. Then add 26100 (checkpoint chain + Dynamic
+Updates + binary copying), then the pre-combined builds (SSU resolution). Starting with
+26100 — the headline edition — would mean debugging the pipeline and the hardest servicing
+model simultaneously.
+
+**LTSB 2015 (10240) — deliberate inclusion despite being out of support.** Its last CU is
+KB5066837 (2025-10) and no further updates will ever ship. The value proposition *inverts*
+here: for supported editions Kintsugi saves time that Windows Update would otherwise spend;
+for LTSB 2015, Windows Update has nothing left to serve, so slipstreaming is the **only**
+way to obtain a patched installation — roughly ten years of updates that stock media cannot
+otherwise acquire. Its catalog entry is a constant: the scraper can skip it, and staleness
+warnings must not fire on it.
+
+Its intended audience is **very old hardware**, where it is a more defensible choice than
+Windows 7: a modern NT 10.0 kernel, driver model and TLS stack, rather than a platform whose
+browser support ended years earlier. (Worth verifying before stating publicly: current
+browser vendor support for build 10240 specifically — Chrome and Firefox both require
+"Windows 10 or later", but neither commits to the original 1507 build.)
+
+**Required UI treatment:** the edition must carry a persistent `end_of_support` flag showing
+the exact date (2025-10-14) and the final revision it can reach, with an explicit
+acknowledgement step before the build starts. It is offered as the best available option for
+hardware with no better one — never as a current, maintained system.
 
 `dism.exe` validation must read the binary's real version via the native Windows API (do not
 parse stdout, and trust the registry only for the install path, never for the version).

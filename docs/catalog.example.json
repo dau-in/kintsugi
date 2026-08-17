@@ -120,14 +120,15 @@
         {
           "kind": "ssu",
           "apply_order": 1,
-          "kb": null,
-          "url": null,
+          "kb": "KB5005112",
+          "filename": "windows10.0-kb5005112-x64_81d09dc6978520e1a6d44b3b15567667f83eba2c.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/d/msdownload/update/software/secu/2021/08/windows10.0-kb5005112-x64_81d09dc6978520e1a6d44b3b15567667f83eba2c.msu",
           "sha256": null,
-          "sha1": null,
-          "size_bytes": null,
+          "sha1": "81d09dc6978520e1a6d44b3b15567667f83eba2c",
+          "size_bytes": 14473143,
           "targets": ["winre", "install", "boot"],
-          "populated": false,
-          "note": "Separate SSU is not listed in the LCU download dialog; needs its own catalog search"
+          "populated": true,
+          "note": "One-time prerequisite from 2021-08, the last standalone SSU published for 1809; later LCUs are combined"
         },
         {
           "kind": "lcu",
@@ -162,14 +163,15 @@
         {
           "kind": "ssu",
           "apply_order": 1,
-          "kb": null,
-          "url": null,
+          "kb": "KB5120236",
+          "filename": "windows10.0-kb5120236-x64_cb878683b15f15cdd36dcd41be0d077553f3335d.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/secu/2026/08/windows10.0-kb5120236-x64_cb878683b15f15cdd36dcd41be0d077553f3335d.msu",
           "sha256": null,
-          "sha1": null,
-          "size_bytes": null,
+          "sha1": "cb878683b15f15cdd36dcd41be0d077553f3335d",
+          "size_bytes": 12814587,
           "targets": ["winre", "install", "boot"],
-          "populated": false,
-          "note": "Separate SSU is not listed in the LCU download dialog; needs its own catalog search"
+          "populated": true,
+          "note": "1607 still receives a fresh standalone SSU every month; must be re-resolved each cycle"
         },
         {
           "kind": "lcu",
@@ -180,6 +182,54 @@
           "sha256": null,
           "sha1": "01010497460913dcc8c962bc430af7ad7b58dfca",
           "size_bytes": 1904511114,
+          "targets": ["winre", "install", "boot"],
+          "populated": true
+        }
+      ]
+    },
+
+    {
+      "id": "win10-ltsb-2015",
+      "display_name": "Windows 10 Enterprise LTSB 2015",
+      "major_version": 10,
+      "build": 10240,
+      "arch": "x64",
+      "patch_strategy": "separate",
+      "min_dism_build": 10240,
+      "lifecycle": {
+        "status": "end_of_support",
+        "support_ended": "2025-10-14",
+        "frozen": true,
+        "note": "No further CUs will ever be published. This entry is a constant: the scraper may skip it, and staleness warnings do not apply."
+      },
+      "servicing": {
+        "revision": null,
+        "kb": "KB5066837",
+        "released": "2025-10-14",
+        "update_id": "a9d4eba2-c458-4a07-a0c6-4690f70f2678"
+      },
+      "packages": [
+        {
+          "kind": "ssu",
+          "apply_order": 1,
+          "kb": "KB5066587",
+          "filename": "windows10.0-kb5066587-x64_3b8f34e54db81e02c66f22fffa6c9cadc553611b.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/secu/2025/10/windows10.0-kb5066587-x64_3b8f34e54db81e02c66f22fffa6c9cadc553611b.msu",
+          "sha256": null,
+          "sha1": "3b8f34e54db81e02c66f22fffa6c9cadc553611b",
+          "size_bytes": 12341287,
+          "targets": ["winre", "install", "boot"],
+          "populated": true
+        },
+        {
+          "kind": "lcu",
+          "apply_order": 2,
+          "kb": "KB5066837",
+          "filename": "windows10.0-kb5066837-x64_8850aa27c06aee37ca18242bf43c4586c8ce8704.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/d/msdownload/update/software/secu/2025/10/windows10.0-kb5066837-x64_8850aa27c06aee37ca18242bf43c4586c8ce8704.msu",
+          "sha256": null,
+          "sha1": "8850aa27c06aee37ca18242bf43c4586c8ce8704",
+          "size_bytes": 1323951963,
           "targets": ["winre", "install", "boot"],
           "populated": true
         }
