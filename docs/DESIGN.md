@@ -1,0 +1,703 @@
+# Kintsugi — Design Document
+
+> TUI tool to download genuine Windows ISOs (LTSC/LTSB first) and slipstream the latest
+> updates before installing, eliminating hours of post-install Windows Update.
+
+**Status: design phase. No code yet.**
+
+This document records *decisions and their rationale* — the "why" behind the implementation,
+kept so that reversing a decision later is a deliberate act rather than an accident.
+
+---
+
+## 1. Identity
+
+- **Name:** Kintsugi
+- **Rationale:** the Japanese art of repairing broken pottery with gold. Maps onto taking a
+  "broken"/outdated ISO and restoring it better than it was. Fits the project's broken-glass
+  aesthetic.
+- **Rejected names:**
+  - AetherWIM / UmbraISO → tie the name to a specific technical format (WIM/ISO), which
+    constrains it if scope grows.
+  - Sable, Virel, Ashen, Liminal → fine but generic within the "ethereal English word" genre.
+  - Umbral → strong runner-up, more direct and practical; dropped in favor of Kintsugi's
+    narrative weight.
+
+---
+
+## 2. Primary goal
+
+A modern, clean, aesthetic TUI that can:
+- Download genuine Windows ISOs easily.
+- Slipstream the latest available updates.
+- Produce an updated, install-ready ISO.
+- All from the terminal — no manual NTLite, no fragile scripts.
+
+**Core motivation:** real time savings. Installing from an outdated ISO means hours of
+Windows Update with multiple reboots, especially on older hardware (HDD/eMMC) — a
+meaningful cost for anyone who reimages machines frequently.
+
+---
+
+## 3. Version scope — DECISION
+
+**MVP: Windows 10 LTSC/LTSB (2016, 2019, 2021) and Windows 11 LTSC (2024 and later) only.**
+
+Reasons:
+- LTSC is widely used by the community (not just embedded scenarios) for gaming and general
+  use — free of bloatware, Copilot, Widgets and aggressive telemetry, and compatible with
+  massgrave.dev activation.
+- A single fixed build for the whole lifecycle → it only receives security CUs that bump the
+  revision; there is never a major build jump. This removes the complex feature-update↔CU
+  matching logic that consumer channels require (21H2/22H2/23H2/24H2, each with its own CUs).
+- Usually ships as a single edition (Enterprise LTSC / IoT Enterprise LTSC) → avoids the
+  multi-edition WIM problem (Home+Pro+Edu in one image), which multiplies disk usage and
+  complexity.
+
+**"Legacy" section (future phase, with disclaimer):**
+- Windows 8.1, 8, 7, XP, older Server releases.
+- Download + hash verification only. No update slipstreaming — these do not receive modern
+  CUs (the monthly CU model started with Windows 10) and their image format is incompatible
+  with the modern pipeline.
+- Complementary idea for Windows 7: link to **VxKex** (github.com/i486/VxKex — verify this is
+  the correct repo, there was an impersonation incident) as an optional post-install
+  recommendation, not integrated into the core. It is a runtime API compatibility layer, not
+  a slipstreaming tool.
+
+**Standard Windows 10/11 consumer (Home/Pro/Enterprise):** evaluate as a later phase once
+the LTSC engine is mature and proven.
+
+---
+
+## 4. ISO sources
+
+- massgrave.dev/genuine-installation-media (high priority — genuine + hashes)
+- files.rg-adguard.net
+- Microsoft Evaluation Center (official)
+- UUP Dump (builds from scratch)
+- Any other source verifiable by SHA256
+
+**Non-negotiable rule:** always verify the hash before continuing the pipeline.
+
+---
+
+## 5. Update sources
+
+- Microsoft Update Catalog (primary)
+- References for package ordering / logic:
+  - Win_ISO_Patching_Scripts (adavak) — best current reference; study package order and error
+    handling
+  - WSUS Offline Update (classic)
+  - UUP Dump (builds from scratch)
+
+See §23 for how update discovery is actually resolved.
+
+---
+
+## 6. Visual style
+
+- Background: black / very dark purple
+- Accents: lavender / soft purple / violet
+- Primary text: white / very light gray
+- Secondary text: light lavender / pink-purple
+- Highlights/selection: bright purple or lavender
+- Progress bars: purple-to-lavender gradient
+- Overall: dark, ethereal, cyber / broken glass, elegant
+
+References: torlink (fluidity, clean panels, keybindings), READER/unixporn (large logo,
+sidebar, clean tables, status bar). A color/aesthetic reference image was provided.
+
+---
+
+## 7. Tech stack — DECISION
+
+**Go + Bubble Tea + Lip Gloss**
+
+Evaluated comparison (Rust / Go / Python):
+
+| Criterion | Go | Rust | Python |
+|---|---|---|---|
+| Single dependency-free executable | Native, no extra config | Possible, but on Windows/MSVC may link the VC++ runtime unless forcing a GNU/musl target | Poor fit: PyInstaller/Nuitka bundle the interpreter — heavy, slow startup, antivirus false positives |
+| I/O-bound nature of the project (downloads + DISM subprocesses) | Goroutines + channels map directly onto the need | Capable, but pays ownership/lifetime complexity for no real benefit here | N/A |
+| Gradients / progress bar aesthetics | Lip Gloss supports gradients nearly out of the box | Ratatui needs more manual work | N/A |
+| Cross-compilation | Trivial (`GOOS`/`GOARCH`, no C toolchain) | Needs more setup when targeting Windows from another OS | N/A |
+| Learning curve (author has no Go experience, but knows Rust/Python) | Notably gentler than Rust: no borrow checker, no lifetimes, GC | Already known → zero syntax friction | Already known |
+
+**Technical honesty note:** two of the initial arguments for Rust (stream hashing without
+re-reading the file, portable binary) are not Rust-exclusive — Go does both as well or
+better. Go's real advantage here is the I/O-bound nature of the work + the explicit
+"single executable" goal + Lip Gloss aesthetics.
+
+---
+
+## 8. Technical architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    TUI Layer (Bubble Tea)                   │
+│        Event Loop • Visual State • Theme Engine (HEX)       │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ channels (Event/Progress)
+┌──────────────────────────────▼──────────────────────────────┐
+│                     Engine / Orchestrator                   │
+│   State Machine: [Fetch] → [Verify] → [Mount] → [Patch] → [Repack]
+└───────┬──────────────────────┬──────────────────────┬───────┘
+        │                      │                      │
+ ┌──────▼──────┐        ┌──────▼──────┐        ┌──────▼──────┐
+ │ HTTP        │        │ DISM Driver │        │  ISO Engine │
+ │ (downloads) │        │ (Subprocess)│        │  oscdimg    │
+ └─────────────┘        └─────────────┘        └─────────────┘
+```
+
+Principles:
+- **Core decoupled from the TUI** → enables a headless mode later.
+- **Signal Guard:** Ctrl+C / panic interceptor. If aborted mid-injection, clean up
+  automatically with `dism /Unmount-Wim /Discard` + `dism /Cleanup-Wim` so no orphaned mounts
+  are left in `%TEMP%`.
+- **Async DISM stdout parser:** extracts percentages and forwards them to the state manager
+  to drive the gradient bars. DISM's real output shape is *not* what the first draft assumed
+  — see §20.
+- **Strict patch order (mandatory, not optional):** SSU → LCU → .NET Framework. Reversing it
+  corrupts the WIM index.
+
+**Critical detail — combined vs separate SSU/LCU (verified):** since February 2021
+(KB4601382), Microsoft ships the SSU inside the LCU package itself for Windows 10 version
+2004 and later. This directly affects our LTSC scope:
+- **LTSC 2021 / LTSC 2024** (2004+ based): receive a combined SSU+LCU in a single `.msu`.
+- **LTSC 2019 / LTSB 2016** (pre-2004): still require SSU and LCU as separate files, in that
+  order.
+
+The update parser **must detect automatically** which case applies based on the target build.
+This is not optional — without it the pipeline would fail silently on 2016/2019.
+
+**Real servicing scope — not just `install.wim` (gap corrected, verified):**
+- `boot.wim` (Setup/installation environment) and `winre.wim` (recovery environment) must be
+  patched too. Skipping them leaves them outdated and lets WinRE drift out of sync with the
+  patched OS.
+- `winre.wim` lives **nested inside `install.wim`** (Recovery folder) — patching it requires
+  an additional mount-within-a-mount step; it is not just another loose file.
+- The correct mechanism is **Dynamic Update** (not "safeguard holds", which are Windows
+  Update-side blocks, not downloadable files): two downloadable families exist on Microsoft
+  Update Catalog — **Setup DU** (installer binaries) and **SafeOS DU** (WinRE) — designed
+  specifically for injection into offline media.
+
+**Mandatory cleanup step after injecting the CU:** run
+`DISM /Cleanup-Image /StartComponentCleanup /ResetBase` (or
+`Repair-WindowsImage -StartComponentCleanup -ResetBase`) before unmounting and rebuilding the
+ISO. Without it the WIM retains superseded components and the final size grows significantly
+— there are documented cases of ~6.5 GB dropping to ~4.3 GB. **Testing caveat:** there are
+recent community reports (not confirmed as root cause, but active) that `/ResetBase` on
+24H2/25H2 builds may interfere with installing future LCUs on the already-installed system.
+Since LTSC 2024 is build 26100, this specifically needs validation in the test VMs.
+
+### External dependency: oscdimg.exe (ADK)
+
+Rebuilding a bootable BIOS+UEFI ISO requires `oscdimg.exe`, a Microsoft-owned tool
+distributed only as part of the **Windows ADK** ("Deployment Tools" component). There is
+genuine uncertainty about the legality of redistributing the loose binary inside Kintsugi —
+several community projects (tiny11builder, WinUtil) avoid bundling it directly because of
+this ADK EULA gray area.
+
+**Recommended strategy:**
+1. Look for `oscdimg.exe` in the ADK's default install paths on the user's system.
+2. If absent, guide the user through the TUI to install the official ADK "Deployment Tools"
+   component (never download the loose `.exe` from third parties).
+3. Document the open-source `xorriso`/`mkisofs` alternative for hybrid BIOS+UEFI ISOs as a
+   plan B — not a first-class MVP option, since it is not Microsoft's supported path and
+   requires our own validation.
+
+---
+
+## 9. Disk space handling
+
+Space peaks to account for (stages do not automatically reuse each other's space):
+1. Downloaded original ISO (~5-7 GB)
+2. Extracted content + mounted WIM for servicing (largest consumer; multiplies if the WIM has
+   multiple unfiltered editions — mitigated in the MVP by targeting LTSC, which usually ships
+   a single edition)
+3. Update packages (LCU + SSU when applicable + Setup/SafeOS Dynamic Update for `boot.wim`
+   and `winre.wim`: 500 MB - 1.5 GB combined)
+4. Regenerated final ISO (~6 GB)
+
+**Realistic estimate for one Windows 11 edition: 20-30 GB of temporary peak usage.**
+
+MVP implementation:
+- Compute the estimate up front, based on the selected edition
+- Check free space with a safety margin (~20% extra)
+- User-configurable working directory
+- Automatic cleanup of scratch/mounted WIM on completion *and* on failure
+
+---
+
+## 10. Final ISO naming convention (approved — see §18)
+
+```
+{Name}_{Edition}{Year}_{Arch}_{Build}.{Revision}_{CUDate}.iso
+```
+
+**Rule:** the edition year is always included in the tag — "LTSC" alone does not distinguish
+2019/2021/2024. Consistent examples:
+- `Win11_LTSC2024_x64_26100.2033_2025-01.iso`
+- `Win10_LTSC2021_x64_19044.5011_2024-12.iso`
+- `Win10_LTSC2019_x64_17763.6414_2024-12.iso`
+- `Win10_LTSB2016_x64_14393.7742_2024-11.iso`
+
+The specific CU KB is recorded in a separate log/manifest, not in the filename.
+
+---
+
+## 11. Platform support
+
+- **Windows:** full functionality. The only platform where DISM/CBS works natively and
+  reliably.
+- **Linux:** supported for download + hash verification + WIM extraction/inspection only (via
+  wimlib/FUSE). Real CU slipstreaming is **not** reliably viable — DISM depends on the
+  Windows servicing stack (CBS/WinSxS), which Wine does not emulate dependably for this
+  specific operation.
+
+---
+
+## 12. MVP — features
+
+- Version / edition / architecture / language selector (LTSC/LTSB only in the MVP)
+- Genuine ISO download + hash verification
+- Download of the latest CU (+ separate SSU when the build requires it)
+- Download of Dynamic Update: Setup DU + SafeOS DU
+- Slipstream via DISM, order SSU → LCU → .NET, across **all three** WIMs: `install.wim`,
+  `boot.wim` and `winre.wim` (the last one nested, requiring a mount within a mount)
+- Post-CU cleanup: `/StartComponentCleanup /ResetBase` before unmounting
+- Bootable ISO regeneration
+- TUI with visible progress (lavender-purple gradient)
+- Logging and error handling (see §19)
+- Signal Guard with automatic cleanup — must handle **nested mounts**: unmount `winre.wim`
+  before `install.wim`, in reverse mount order
+
+---
+
+## 13. Post-MVP roadmap (evaluate in order, not all at once)
+
+1. Expand to standard Windows 10/11 consumer (Home/Pro/Enterprise) — requires solving
+   build↔CU matching and multi-edition WIM handling. UX note: this will end up being the most
+   polished customization target (item 3), being the most current and widely used versions,
+   with more documented CUs to test against.
+2. Legacy section: Windows 8.1/8/7/XP — download + verification only, with disclaimer.
+   Optional VxKex link for Windows 7 (always verify it points to github.com/i486/VxKex; the
+   original repo was impersonated once).
+3. "Our own NTLite": unattended + debloat at the ISO level.
+   - Technically distinct from slipstreaming: slipstreaming *adds* content to the WIM;
+     debloating *removes* components, risking broken dependencies if done wrong.
+   - Start with safe, documented removals (`DISM /Remove-ProvisionedAppxPackage`,
+     `/Disable-Feature`); avoid touching WinSxS in a first phase.
+   - Offer "conservative" vs "aggressive" modes so the user picks their risk level.
+4. Zero-telemetry toggle: offline registry key injection into the mounted SOFTWARE hive,
+   before first boot.
+5. Windows 11 requirement bypass (TPM 2.0, Secure Boot, RAM) via appraiserres.dll or
+   LabConfig keys in boot.wim — optional.
+6. Driver support.
+7. Office integration (Office Tool Plus or similar).
+8. Headless / pure CLI mode (enabled by the Core/TUI separation from day one).
+9. Multi-language support for the tool itself. **The tool ships in English; Spanish
+   translation comes last.**
+
+### Explicitly out of scope: bootable USB creation
+
+Evaluated and rejected as native functionality. Reasons:
+- Different risk category from everything else: all other operations (download, verification,
+  WIM mounting, patching) work on **files** — worst case is a corrupt file, which is
+  recoverable. Creating a bootable USB means **destructive whole-disk operations** (MBR/GPT
+  partitioning, formatting, boot sector/BCD writes) — worst case is wiping the wrong disk,
+  which is not.
+- Rufus offers no real CLI/silent mode to automate without interaction, so wrapping its
+  binary is not viable — we would have to reimplement partitioning/boot logic natively (via
+  `diskpart` + `bcdboot`, or replicate Rufus's UEFI:NTFS trick for >4GB WIMs on FAT32, with
+  the GPLv3 licensing implications that carries).
+- It does not serve the core goal (saving Windows Update time); it is an extra layer of risk
+  unrelated to the download + update core.
+
+**Decision:** Kintsugi stays an ISO downloader + updater only. For USB creation, recommend
+established external tools (Rufus, Ventoy, balenaEtcher) — no native integration.
+
+---
+
+## 14. Reference tools and prior art (do not reinvent the wheel)
+
+- Win_ISO_Patching_Scripts (adavak) — best reference for automated update integration
+- UUP Dump + converters
+- Native DISM
+- NTLite — reference for what is possible, not a dependency
+- oscdimg / cdimage — ISO regeneration
+- 7-Zip / wimlib — WIM extraction and handling on Linux
+
+---
+
+## 15. Go folder structure (proposed)
+
+```
+kintsugi/
+├── cmd/
+│   ├── kintsugi/         # Main entry point (TUI)
+│   ├── kintsugi-cli/     # Future headless / pure CLI mode
+│   └── kintsugi-catalog/ # catalog.json generator — maintainer-only, runs in CI (§23)
+├── pkg/
+│   ├── dism/             # DISM driver: mounts, injection, combined-vs-separate SSU/LCU
+│   │                     # detection, progress parsing, logs
+│   ├── downloader/       # HTTP client, streams, SHA256, Authenticode verification
+│   └── iso/              # Extraction and packaging (oscdimg wrapper + ADK detection)
+├── ui/
+│   ├── theme/            # Lip Gloss color palette (lavender/purple)
+│   └── views/            # Bubble Tea screens (selector, progress)
+└── internal/             # State machine internals
+```
+
+Note: `ui/` could live inside `internal/` if we do not plan to expose those packages outside
+the module — a style decision, not a blocker.
+
+---
+
+## 16. Data model — conceptual decisions
+
+> Note: implementation code is defined when building. This section records design decisions
+> and verified data only.
+
+**Model concepts (language-independent):**
+- `PatchStrategy`: distinguishes `CombinedSSULCU` (build 19041+) from `SeparateSSULCU`
+  (earlier) — drives the orchestrator's injection logic automatically instead of relying on
+  string comparisons.
+- `WindowsEdition`: name, build, and an **explicit `MajorVersion` (10 or 11) — do not infer
+  the branch from the release year**, which is a fragile shortcut that breaks on future
+  editions. Also carries `MinDISMBuild`, the minimum `dism.exe` version required to service
+  that build without failing (validation described below).
+- `WindowsISO`: architecture, language, download URL, `SHA256` as the single source of truth
+  for post-download validation, size in bytes.
+- `PipelineManifest`: binds the selected ISO + configurable working directory + build date,
+  consumed by the Engine/Orchestrator.
+
+**Confirmed MVP catalog (real build per edition):**
+
+| Edition | Build | Year | Patch Strategy |
+|---|---|---|---|
+| Windows 10 Enterprise LTSB 2016 | 14393 | 2016 | Separate SSU+LCU |
+| Windows 10 Enterprise LTSC 2019 | 17763 | 2019 | Separate SSU+LCU |
+| Windows 10 Enterprise LTSC 2021 | 19044 | 2021 | Combined SSU+LCU |
+| Windows 11 Enterprise LTSC 2024 | 26100 | 2024 | Combined SSU+LCU |
+
+`dism.exe` validation must read the binary's real version via the native Windows API (do not
+parse stdout, and trust the registry only for the install path, never for the version).
+
+---
+
+## 17. TUI design — flow and screens
+
+**Screen flow (linear, with free backtracking up to the point of no return):**
+
+```
+[1] Splash/logo
+      ↓
+[2] Edition selector ─────────┐
+      ↓                       │ ESC goes back
+[3] Options (arch/lang/wd) ───┤
+      ↓                       │
+[4] Preflight (validations) ──┘
+      ↓  ← last point of return; past here, only abort
+[5] Pipeline running
+      ↓
+[6] Result (success / failure + log path)
+```
+
+**Screen 4 (Preflight) is the most important screen in the MVP.** It concentrates everything
+that can fail *before* spending hours: free space vs estimate, presence of `oscdimg.exe`,
+`dism.exe` version ≥ `MinDISMBuild`, administrator privileges, connectivity. Nothing starts
+until everything is green or the user explicitly accepts a warning.
+
+**Mockup — main screen (2) and execution screen (5):**
+
+```
+╔══════════════════════════════════════════════════════════════════════╗
+║   ██   ██ ██ ███    ██ ████████ ███████ ██  ██  ██████  ██  ██       ║
+║   ██  ██  ██ ████   ██    ██    ██      ██  ██ ██       ██  ██       ║
+║   █████   ██ ██ ██  ██    ██    ███████ ██  ██ ██   ███ ██  ██       ║
+║   ██  ██  ██ ██  ██ ██    ██         ██ ██  ██ ██    ██ ██  ██       ║
+║   ██   ██ ██ ██   ████    ██    ███████  ████   ██████   ████        ║
+║                                          download · patch · done     ║
+╚══════════════════════════════════════════════════════════════════════╝
+┌─ EDITION ───────────────────┬─ DETAILS ──────────────────────────────┐
+│                             │                                        │
+│  › Win 11 Ent. LTSC 2024    │  Base build ....... 26100.1742         │
+│    Win 10 Ent. LTSC 2021    │  Available CU ..... 26100.2033         │
+│    Win 10 Ent. LTSC 2019    │  KB ............... KB5044284          │
+│    Win 10 Ent. LTSB 2016    │  Strategy ......... Combined SSU+LCU   │
+│                             │  Dynamic Update ... Setup DU + SafeOS  │
+│                             │  Download ......... ~5.8 GB            │
+│                             │  Disk peak ........ ~27 GB             │
+│                             │                                        │
+└─────────────────────────────┴────────────────────────────────────────┘
+  ↑↓/jk navigate · ENTER select · ESC back · ? help · q quit
+
+────────────────────────────────────────────────────────────────────────
+  ✔ Download ISO      ████████████████████████████████  100%   5.8 GB
+  ✔ Verify SHA256     ████████████████████████████████  100%   OK
+  ✔ Extract ISO       ████████████████████████████████  100%
+  ⠋ Patch WIM         ██████████████░░░░░░░░░░░░░░░░░░   43%
+      └ install.wim · applying LCU (KB5044284) .......... 43.0%
+    ○ Cleanup (ResetBase)
+    ○ Rebuild ISO
+────────────────────────────────────────────────────────────────────────
+  Elapsed 00:18:42 · Remaining ~00:24:10 · Free disk 61 GB
+  [Ctrl+C] abort with automatic cleanup · [l] live log
+```
+
+**UX decisions:**
+- **Live detail panel** next to the selector: the user sees the cost (GB, time, disk peak)
+  *before* committing, not after.
+- **Two-level progress hierarchy:** per-stage bar plus a sub-task line naming the WIM and the
+  concrete KB. WIM patching is the long stage (20-40 min) and looks hung without sub-detail.
+- **Ctrl+C always visible** during execution, with an explicit cleanup promise — it is the
+  guarantee that separates Kintsugi from a loose script.
+- **No scrolling on the main screen.** If the catalog outgrows the viewport, add text
+  filtering, not blind scrolling.
+
+---
+
+## 18. ISO naming convention — APPROVED
+
+The §10 convention is **approved and closed**, including the rule that the year is always
+present in the edition tag. No open items.
+
+---
+
+## 19. Logging — DECISION
+
+**The constraint that overrides everything else:** Bubble Tea owns the terminal (alternate
+screen mode). **Nothing may write to stdout/stderr while the TUI is running** — a single
+stray `fmt.Println` corrupts the render. Therefore all logging goes to files, always.
+
+**Three separate streams, with distinct purposes:**
+
+| Stream | File | Purpose |
+|---|---|---|
+| Structured app log | `logs/kintsugi_<timestamp>.jsonl` | Kintsugi diagnostics: stages, decisions, errors, timings |
+| Raw DISM log | `logs/dism_<stage>.log` (via `/LogPath`) | Servicing diagnostics; what gets pasted into a bug report |
+| Result manifest | `<iso-name>.manifest.json` | What the produced ISO contains — shipped alongside the ISO |
+
+**Format:** JSONL via `log/slog` (Go standard library, `slog.NewJSONHandler`) — zero extra
+dependencies. One object per line, fixed fields: `time`, `level`, `stage`, `msg`, plus
+arbitrary context.
+
+**Location:** inside the configurable working directory (`<workdir>/logs/`), not
+`%LOCALAPPDATA%`. Reason: the workdir already holds everything heavy from the pipeline;
+keeping logs beside it makes attaching them to a report trivial, and avoids leaving traces
+outside a directory the user already chose.
+
+**Levels:** `debug` (full DISM commands + raw stdout), `info` (stage transitions — default),
+`warn` (recoverable: download retry, ADK not found on first path), `error` (aborts the
+pipeline). Flag `--log-level`, default `info`.
+
+**Retention:** one session = one file; keep the last 10 sessions, delete older ones at
+startup.
+
+**The manifest is a deliverable, not a byproduct.** It must contain: edition and final
+build.revision, KBs applied in order with their hashes, SHA256 of both the original and
+generated ISO, DISM and oscdimg versions used, per-stage duration, and Kintsugi's version.
+It is what answers "what exactly is in this ISO?" six months later.
+
+---
+
+## 20. Async DISM parser — DECISION
+
+**Correction to the first draft:** the assumed regex, `\[(\d+)%\]`, **does not match DISM's
+real output**. Taking it at face value would have cost a debugging session at build time.
+
+The real output is a fixed-width bar with the percentage embedded, carrying **one decimal**:
+
+```
+[===========================75.0%                          ]
+```
+
+Three design consequences, none optional:
+
+1. **DISM updates the bar with carriage return (`\r`), not newline (`\n`).** A `bufio.Scanner`
+   with the default `ScanLines` blocks until the stage finishes — the progress bar would not
+   move at all during the 20-40 minutes of patching. **Requires a custom `bufio.SplitFunc`
+   that splits on both `\r` and `\n`.** This single detail makes or breaks the whole section.
+2. **The correct regex targets a decimal:** `(\d{1,3}(?:[.,]\d)?)%`. Comma is accepted
+   alongside period because of the next point.
+3. **DISM localizes its output to the system language**, and with it the decimal separator
+   (`75,0%` under es-ES/es-AR). **Mitigation: always invoke `dism.exe` with the global
+   `/English` flag**, which forces English output and normalizes the separator. The
+   comma-tolerant regex stays as a safety net.
+
+**Architecture:**
+
+```
+  dism.exe (subprocess)
+      │ stdout (pipe)
+      ▼
+  bufio.Scanner + SplitFunc(\r|\n)      ← dedicated goroutine per command
+      │
+      ├─→ raw write to the stage log (unfiltered, for diagnostics)
+      │
+      ▼
+  line classifier
+      ├─ progress → throttle (max ~10/s) → chan ProgressMsg
+      ├─ error    → detect "Error: 0x…"  → chan ErrorMsg
+      └─ noise    → drop from the channel (already in the log)
+      │
+      ▼
+  tea.Program.Send()  ← the only contact point with the TUI
+```
+
+**Key decisions:**
+- **Throttling is mandatory.** DISM emits hundreds of updates per second; unthrottled it
+  saturates Bubble Tea's event loop. Cap at ~10 messages/second per stage.
+- **The exit code is the truth, not stdout.** The parser feeds the UI; success or failure is
+  decided by the process exit code. Never infer success from having seen "100.0%".
+- **A `ProgressMsg` carries stage + sub-task + percentage**, to feed the two-level display
+  from §17.
+- **Golden files for testing.** Capture real DISM output (success, error 0x800f081e, mid-run
+  abort) into text files and test the parser against them, with no VM required. This is what
+  makes this section CI-testable.
+
+---
+
+## 21. Testing strategy — DECISION
+
+**Premise:** a full pipeline run takes ~40 minutes and needs real Windows. If all validation
+depends on that, nobody runs it. The strategy is to push as much verification as possible
+down the pyramid.
+
+**Level 1 — unit (in CI, seconds, no Windows):** `PatchStrategy` selection by build, ISO name
+construction, disk space estimation, DISM parser against golden files, version comparison.
+
+**Level 2 — integration (local, minutes, Windows without a VM):** ADK/oscdimg detection,
+reading the `dism.exe` version via the native API, mount/unmount against a minimal synthetic
+WIM (created with `dism /Capture-Image` from a test folder, not a 5 GB install.wim), and
+**the Signal Guard: kill the process mid-mount and verify no orphaned mounts remain**
+(`dism /Get-MountedWimInfo` must come back clean).
+
+**Level 3 — end-to-end (VM with snapshot, ~40 min, pre-release):** mandatory matrix across
+all 4 catalog editions. For each: clean snapshot → full pipeline → validate the produced ISO
+(`dism /Get-WimInfo` reports the expected revision) → install in a VM through OOBE →
+`winver` confirms build.revision → restore snapshot.
+
+**Specific validation of the `/ResetBase` risk (§8), mandatory for LTSC 2024 / build 26100:**
+it is not enough that the ISO builds and installs. The scenario to test is the one reported
+by the community: install from the generated ISO with ResetBase applied, and **then apply the
+next monthly LCU via Windows Update on the installed system**, verifying it does not fail. If
+it does fail, the decision is to make `/ResetBase` conditional per build — accepting the size
+cost on 26100 — not to drop it from the pipeline entirely.
+
+**Release rule:** no version ships without the Level 3 matrix complete and the result
+recorded. Snapshots before every run, no exceptions.
+
+---
+
+## 22. Distribution and code signing — DECISION
+
+**The problem is real and expected:** unsigned Go binaries trigger antivirus false positives
+and SmartScreen warnings with notable frequency. Combined with Kintsugi downloading ISOs,
+mounting images and running DISM as administrator, the behavioral profile is exactly what
+heuristics flag.
+
+**MVP decision: do not buy a certificate.** An OV certificate costs money and **does not
+remove the SmartScreen prompt** until reputation accrues; only an EV avoids it from day one,
+at a cost that is not justified before having users. Revisit if the project gains traction.
+
+**Mitigations applied from the MVP onward:**
+- Publish the SHA256 of every binary in the release, and build with `-trimpath` +
+  `-ldflags="-s -w"` aiming for reproducible builds (same commit + same Go version → same
+  hash, verifiable by third parties).
+- **Do not use UPX or any packer.** Compressing the executable is one of the strongest AV
+  heuristic triggers; the size saving is not worth it.
+- Submit each release to VirusTotal and report false positives to whichever vendors flag it.
+- Document the warning in the README, openly: what the user will see, why it happens, and how
+  to verify the hash. Explaining it is more honest and more effective than hiding it.
+- Sign git tags and publish only from CI, so the binary's provenance is auditable even
+  without a certificate.
+
+---
+
+## 23. Update discovery and catalog — DECISION
+
+**The problem:** Microsoft offers no public API to ask "what is the latest CU for build 26100
+and where do I download it?". The Microsoft Update Catalog is a website built for humans, not
+a queryable data source.
+
+**Evaluated alternatives (verified):**
+
+| Option | Actual status | Why it is not sufficient alone |
+|---|---|---|
+| `wsusscn2.cab` | Official, Microsoft-signed, monthly | Microsoft does not publish the schema ("subject to change"), and there is documented lag of days to weeks before the newest CU is included — incompatible with our value proposition |
+| WSUS server-sync protocol ([`microsoft/update-server-server-sync`](https://github.com/microsoft/update-server-server-sync)) | Real SOAP protocol, official Microsoft repo, can query Microsoft Update without a WSUS server | It is a .NET library; requires reimplementing the SOAP client in Go |
+| Scraping the catalog | What the whole community does | Fragile against any HTML change |
+
+**Reference prior art — how adavak solves it (verified in `Update-Meta4.ps1`):** it scrapes
+`Search.aspx`, `DownloadDialog.aspx` (POST) and `ScopedViewInline.aspx`, plus the
+`support.microsoft.com` update history pages to map build↔KB, using regex over raw HTML.
+**But that scraping does not run on the user's machine:** the result is materialized into
+`.meta4` files (Metalink, RFC 5854) committed to the repo, which `aria2c` then consumes.
+Scraping is maintainer work; the user's run only reads a pre-generated index.
+
+### Decision: pre-generated index, maintainer-side scraping
+
+1. **`cmd/kintsugi-catalog`** — separate maintainer binary. Scrapes and generates
+   `catalog.json` (KB, build.revision, URLs, SHA256, size) for the 4 MVP editions.
+2. **Runs in CI**, not on the user's machine. If Microsoft changes the HTML, one of our jobs
+   breaks — nobody's install does.
+3. **The TUI consumes `catalog.json`** from GitHub Releases (a few KB), with the last known
+   copy **embedded in the binary** as an offline fallback.
+4. Later, replace the scraper's internals with the server-sync protocol without changing
+   anything user-facing: **`catalog.json` is the contract**.
+
+**Derived benefit:** pinning each package's SHA256 in the index extends the non-negotiable
+rule from §4 ("always verify the hash") to updates, not just the ISO.
+
+### Validation — never trust the scrape blindly
+
+**CI side, before publishing the catalog (if any check fails, nothing is published and an
+alert is raised):**
+- The new catalog must carry all 4 editions. None may be missing its KB.
+- **No revision may go backwards.** If 26100 goes from `.2033` to `.1742`, the scrape is
+  broken or read a stale row → abort.
+- Each package's size must be within a sane range (~100 MB – 2 GB). A 4 KB "package" is an
+  error page, not an `.msu`.
+- **URLs must belong to Microsoft domains** (`*.download.windowsupdate.com`,
+  `*.microsoft.com`). This cuts off a broken scrape picking up garbage — or something
+  injected.
+- Actually download the package and compute its hash before publishing. If it cannot be
+  downloaded, it is not published.
+- **Daily canary:** the scraper runs every day even when there is no new CU, purely to confirm
+  it still works. That way we find out it broke at a calm moment, not the day someone needs it.
+
+**Client side, before using the catalog:**
+- `schema_version` field: if it is newer than the binary understands, show "update Kintsugi"
+  instead of failing in a confusing way.
+- If the remote catalog is **older** than the embedded copy, use the embedded one.
+- `generated_at` field: if older than ~60 days, show a visible warning in the preflight ("the
+  catalog is N days old, a newer CU may exist") — informational, not blocking.
+- **Verify the Authenticode signature of the downloaded `.msu`** (`WinVerifyTrust`), not just
+  the hash. This is the strongest safety net in the design: even if scraping broke or the
+  index were corrupted, a package not signed by Microsoft never enters the WIM. The hash
+  protects against corruption; the signature protects against substitution.
+
+---
+
+## 24. Open items
+
+- [x] ~~Define the version selector data structure~~ → §16
+- [x] ~~Main TUI screen design (mockup/flow)~~ → §17
+- [x] ~~Approve the final ISO naming convention~~ → §18 (approved)
+- [x] ~~Define logging (format, location, verbosity)~~ → §19
+- [x] ~~Async DISM parser architecture~~ → §20
+- [x] ~~Define testing strategy (VMs + snapshots)~~ → §21
+- [x] ~~Validate binary code signing~~ → §22 (decision: no certificate in the MVP)
+- [x] ~~Confirm the Microsoft Update Catalog query method~~ → §23 (maintainer-side scraping,
+      pre-generated index)
+- [x] ~~Embedded or external catalog?~~ → §23 (both: external as source, embedded as fallback)
+
+**Still open:**
+- [ ] Capture real DISM output golden files (blocks Level 1 parser testing)
+- [ ] Decide whether `/ResetBase` becomes conditional per build, pending the §21 test result
+- [ ] Define the exact `catalog.json` schema (fields, versioning) before writing
+      `cmd/kintsugi-catalog`
+- [ ] Choose a signing mechanism for `catalog.json` itself (minisign vs. relying on GitHub
+      Releases HTTPS alone)
