@@ -1,0 +1,8 @@
+
+# Go build output
+/bin/
+*.exe
+
+# Pipeline working directories
+/work/
+/scratch/
