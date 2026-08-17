@@ -170,6 +170,25 @@ Principles:
 The update parser **must detect automatically** which case applies based on the target build.
 This is not optional — without it the pipeline would fail silently on 2016/2019.
 
+**Checkpoint cumulative updates (verified against the live catalog):** starting with 24H2,
+Microsoft ships LCUs as a *chain*, not a single package. The Update Catalog entry for a 24H2
+CU offers **two `.msu` files**: the checkpoint baseline (KB5043080) and the actual monthly
+LCU. The 24H2/25H2 servicing stack refuses any later CU unless that checkpoint is already
+applied, so offline servicing must apply them in order:
+
+```
+KB5043080 (checkpoint)  →  KBxxxxxxx (monthly LCU)
+```
+
+This directly affects **LTSC 2024 (build 26100)** — the MVP's primary edition. Assuming one
+`.msu` per CU would have failed there. If the checkpoint is already present in the image,
+re-applying it is unnecessary (and skipped).
+
+Consequence for the data model: package ordering must be **data-driven**, never inferred from
+`PatchStrategy`. Every package carries an explicit `apply_order`; the orchestrator sorts and
+applies. New chain shapes (further checkpoints, future baselines) then require no code change
+— see §23.
+
 **Real servicing scope — not just `install.wim` (gap corrected, verified):**
 - `boot.wim` (Setup/installation environment) and `winre.wim` (recovery environment) must be
   patched too. Skipping them leaves them outdated and lets WinRE drift out of sync with the
@@ -181,14 +200,48 @@ This is not optional — without it the pipeline would fail silently on 2016/201
   Update Catalog — **Setup DU** (installer binaries) and **SafeOS DU** (WinRE) — designed
   specifically for injection into offline media.
 
-**Mandatory cleanup step after injecting the CU:** run
-`DISM /Cleanup-Image /StartComponentCleanup /ResetBase` (or
-`Repair-WindowsImage -StartComponentCleanup -ResetBase`) before unmounting and rebuilding the
-ISO. Without it the WIM retains superseded components and the final size grows significantly
-— there are documented cases of ~6.5 GB dropping to ~4.3 GB. **Testing caveat:** there are
-recent community reports (not confirmed as root cause, but active) that `/ResetBase` on
-24H2/25H2 builds may interfere with installing future LCUs on the already-installed system.
-Since LTSC 2024 is build 26100, this specifically needs validation in the test VMs.
+### Authoritative servicing sequence
+
+Microsoft publishes the full, supported procedure — a 28-step ordered table plus reference
+PowerShell — at [Update Windows installation media with Dynamic
+Update](https://learn.microsoft.com/en-us/windows/deployment/update/media-dynamic-update).
+**This is the specification the pipeline implements.** Do not reconstruct the order from
+first principles; several steps are non-obvious and omitting them produces media that fails
+at install time rather than at build time.
+
+Points where the official sequence contradicts what this document originally assumed:
+
+- **Cleanup differs per image, and `/ResetBase` is NOT used on `install.wim`.** Microsoft
+  uses `/Cleanup-Image /StartComponentCleanup` alone on the main OS, and
+  `/Cleanup-Image /StartComponentCleanup /ResetBase /Defer` on `winre.wim` and `boot.wim`.
+  This resolves the open `/ResetBase`-on-26100 concern: the supported path never applies it
+  to the main OS image in the first place. Size reduction on `install.wim` comes from
+  `Export-WindowsImage` afterwards, not from ResetBase.
+- **`Export-WindowsImage` is a required step, not an optimization.** Cleanup marks components;
+  the export is what actually rewrites the WIM smaller.
+- **Setup DU is not a DISM package.** It is expanded onto the media with
+  `expand.exe <Setup_DU.cab> -F:* <media>\sources`. Only SafeOS DU goes through
+  `Add-WindowsPackage`, and only into `winre.wim`.
+- **The LCU is applied twice** to the main OS and to WinPE — once early (its servicing-stack
+  half, steps 9/17) and once last (steps 13/23) — because it must land after any language or
+  feature additions.
+- **`setup.exe` and `setuphost.exe` must be copied out of the serviced `boot.wim` into
+  `\sources` on the media.** Microsoft states plainly that if these binaries do not match,
+  **Windows Setup will fail during installation**. `setuphost.exe` exists only on 26100+.
+- **Boot manager files** (`bootmgfw.efi`, `bootmgr.efi`, `boot.stl`) must likewise be copied
+  from the serviced `boot.wim` onto the media before rebuilding the ISO.
+- **Two error codes must be tolerated, not treated as failure:**
+  - `0x8007007e` when adding a combined CU to WinRE/WinPE — documented known issue, ignore.
+  - `0x800F0806` (`CBS_E_PENDING`) during main-OS cleanup — warn and continue.
+  This is a deliberate exception to the "exit code is the truth" rule (§20): the exception
+  list is explicit and closed, not a general license to ignore failures.
+- **Dynamic Update packages need not match the LCU's month.** Microsoft's guidance: if a
+  SafeOS or Setup DU was not published for the same month, use the most recent published
+  version of each. Verified in practice — as of 2026-08 there is a 2026-08 SafeOS DU
+  (KB5121002) but the newest Setup DU is 2026-07 (KB5106084).
+- **Checkpoint chains can be delegated to DISM.** Pointing `Add-WindowsPackage -PackagePath`
+  at a *folder* containing the target CU and its checkpoints lets DISM resolve and install
+  the chain. Only those packages may be in that folder.
 
 ### External dependency: oscdimg.exe (ADK)
 
@@ -215,8 +268,10 @@ Space peaks to account for (stages do not automatically reuse each other's space
 2. Extracted content + mounted WIM for servicing (largest consumer; multiplies if the WIM has
    multiple unfiltered editions — mitigated in the MVP by targeting LTSC, which usually ships
    a single edition)
-3. Update packages (LCU + SSU when applicable + Setup/SafeOS Dynamic Update for `boot.wim`
-   and `winre.wim`: 500 MB - 1.5 GB combined)
+3. Update packages. **Measured, not estimated** — for LTSC 2024 (26100.9168, KB5121003):
+   checkpoint KB5043080 is 509 MB and the LCU itself is 4.75 GB, i.e. **~5.6 GB before any
+   Dynamic Update**. An earlier estimate of 500 MB - 1.5 GB was off by roughly 4x; late-cycle
+   24H2 LCUs are very large. Budget ~7 GB for this stage on 26100.
 4. Regenerated final ISO (~6 GB)
 
 **Realistic estimate for one Windows 11 edition: 20-30 GB of temporary peak usage.**
@@ -658,13 +713,31 @@ alert is raised):**
 - The new catalog must carry all 4 editions. None may be missing its KB.
 - **No revision may go backwards.** If 26100 goes from `.2033` to `.1742`, the scrape is
   broken or read a stale row → abort.
-- Each package's size must be within a sane range (~100 MB – 2 GB). A 4 KB "package" is an
-  error page, not an `.msu`.
-- **URLs must belong to Microsoft domains** (`*.download.windowsupdate.com`,
-  `*.microsoft.com`). This cuts off a broken scrape picking up garbage — or something
-  injected.
-- Actually download the package and compute its hash before publishing. If it cannot be
-  downloaded, it is not published.
+- Each package's size must be within a sane range (~100 MB – 8 GB). A 4 KB "package" is an
+  error page, not an `.msu`. Take the size from the download's `Content-Length`, **not from
+  the catalog's "Size" column** — verified: that column reports the *sum* of every file in
+  the update (5376.4 MB for KB5121003 = 509 MB checkpoint + 4.75 GB LCU), so using it
+  per-file would be wrong for every chained update.
+- **URLs must belong to Microsoft download domains — and there is more than one host.**
+  Verified against the live catalog: Windows 11 26100 packages come from
+  `catalog.sf.dl.delivery.mp.microsoft.com` (paths under
+  `/filestreamingservice/files/<guid>/public/`), while all three Windows 10 editions come from
+  `catalog.s.download.windowsupdate.com` (paths under `/{c,d}/msdownload/update/software/`).
+  Both are legitimate; an allowlist naming only one would reject a whole product family.
+  Allow `*.delivery.mp.microsoft.com` and `*.download.windowsupdate.com`, and re-verify the
+  host set whenever the scraper is touched.
+- Reachability check on each URL (HEAD request), which also yields the authoritative size.
+- **Hash availability is not uniform — verified against the live catalog.**
+  `DownloadDialog.aspx` exposes `digest` (SHA1, base64) and `sha256` (base64) per file, but
+  **`sha256` is empty for the Windows 10 editions** (KB5120249/5120238/5120418 all return
+  blank) while populated for Windows 11 26100. Therefore:
+  - Store SHA256 when published; always store SHA1, which is always present.
+  - The SHA1 also appears as the hex suffix of the filename — confirmed identical — giving a
+    free cross-check that the row was parsed correctly.
+  - For editions without a published SHA256, CI must download once and compute it. Budget for
+    that: it is the only case that moves gigabytes.
+  - Never treat a missing SHA256 as "no verification": SHA1 plus the Authenticode signature
+    check still gate the package.
 - **Daily canary:** the scraper runs every day even when there is no new CU, purely to confirm
   it still works. That way we find out it broke at a calm moment, not the day someone needs it.
 
@@ -694,10 +767,18 @@ alert is raised):**
       pre-generated index)
 - [x] ~~Embedded or external catalog?~~ → §23 (both: external as source, embedded as fallback)
 
+- [x] ~~Decide whether `/ResetBase` becomes conditional per build~~ → §8: the supported
+      sequence never applies it to `install.wim` at all; `/ResetBase /Defer` is used only on
+      `winre.wim` and `boot.wim`. The 26100 concern is moot.
+- [x] ~~Define the `catalog.json` schema~~ → `docs/catalog.example.json`, populated with real
+      verified data for all four MVP editions.
+
 **Still open:**
 - [ ] Capture real DISM output golden files (blocks Level 1 parser testing)
-- [ ] Decide whether `/ResetBase` becomes conditional per build, pending the §21 test result
-- [ ] Define the exact `catalog.json` schema (fields, versioning) before writing
-      `cmd/kintsugi-catalog`
+- [ ] Locate the separate SSU packages for 14393 and 17763 — they are *not* listed in the
+      LCU's download dialog and need their own catalog search
+- [ ] Confirm whether 19044 still needs any SSU handling, or whether the combined package is
+      sufficient in all cases
 - [ ] Choose a signing mechanism for `catalog.json` itself (minisign vs. relying on GitHub
       Releases HTTPS alone)
+- [ ] Decide arm64 support for the MVP (recommendation: defer; the schema already allows it)

@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-08-17T07:10:00Z",
+  "generator": "kintsugi-catalog 0.0.0-draft",
+  "editions": [
+    {
+      "id": "win11-ltsc-2024",
+      "display_name": "Windows 11 Enterprise LTSC 2024",
+      "major_version": 11,
+      "build": 26100,
+      "arch": "x64",
+      "patch_strategy": "combined",
+      "min_dism_build": 26100,
+      "servicing": {
+        "revision": 9168,
+        "kb": "KB5121003",
+        "released": "2026-08-11",
+        "update_id": "84d8dd32-6250-435c-8884-133c1daa4464"
+      },
+      "packages": [
+        {
+          "kind": "checkpoint_lcu",
+          "apply_order": 1,
+          "kb": "KB5043080",
+          "filename": "windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
+          "url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/d8b7f92b-bd35-4b4c-96e5-46ce984b31e0/public/windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
+          "sha256": "819632610a101af11c72907fb13ff05b5fb4222c0e263ee9a03bcc1d1d5f26a4",
+          "sha1": "953449672073f8fb99badb4cc6d5d7849b9c83e8",
+          "size_bytes": 533761740,
+          "targets": ["winre", "install", "boot"],
+          "populated": true
+        },
+        {
+          "kind": "lcu",
+          "apply_order": 2,
+          "kb": "KB5121003",
+          "filename": "windows11.0-kb5121003-x64_dc58f03fef04b4c611e0db0ab3fadfb301194113.msu",
+          "url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/dbc14d78-9837-4fb2-afbc-75d6663bf1e5/public/windows11.0-kb5121003-x64_dc58f03fef04b4c611e0db0ab3fadfb301194113.msu",
+          "sha256": "ee85559d909c6b45fbf0a1a31466e48f1e825c01c39bc52ce934424703b95ea0",
+          "sha1": "dc58f03fef04b4c611e0db0ab3fadfb301194113",
+          "size_bytes": 5103847049,
+          "targets": ["winre", "install", "boot"],
+          "populated": true
+        },
+        {
+          "kind": "safeos_du",
+          "apply_order": 3,
+          "kb": "KB5121002",
+          "filename": "windows11.0-kb5121002-x64_dc3ee80e601b05d4b88b17e5af99e9833cdc7b7a.cab",
+          "url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/dfcf88fc-d0a1-4bfc-b71f-92a13093f4cb/public/windows11.0-kb5121002-x64_dc3ee80e601b05d4b88b17e5af99e9833cdc7b7a.cab",
+          "sha256": "34b7f4672cbb635499b4ebc2fb92565bab7ea211eecaaaacdae4bfa1109bb998",
+          "sha1": "dc3ee80e601b05d4b88b17e5af99e9833cdc7b7a",
+          "size_bytes": 172673922,
+          "targets": ["winre"],
+          "apply_method": "dism_add_package",
+          "populated": true
+        },
+        {
+          "kind": "setup_du",
+          "apply_order": 4,
+          "kb": "KB5106084",
+          "filename": "windows11.0-kb5106084-x64_ad6d6fd66268f6d99cb87cbf1865eeed51846a75.cab",
+          "url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/da0ed5a7-2319-42e5-bae9-44c2498525e5/public/windows11.0-kb5106084-x64_ad6d6fd66268f6d99cb87cbf1865eeed51846a75.cab",
+          "sha256": "e7de8cd4894c087c67f711437b5ee3702724f1a72eee2172153c2257fd1dc5aa",
+          "sha1": "ad6d6fd66268f6d99cb87cbf1865eeed51846a75",
+          "size_bytes": 17959034,
+          "targets": ["media_sources"],
+          "apply_method": "expand_exe",
+          "month_mismatch": "2026-07 Setup DU paired with 2026-08 LCU; no 2026-08 Setup DU published",
+          "populated": true
+        }
+      ]
+    },
+
+    {
+      "id": "win10-ltsc-2021",
+      "display_name": "Windows 10 Enterprise LTSC 2021",
+      "major_version": 10,
+      "build": 19044,
+      "arch": "x64",
+      "patch_strategy": "combined",
+      "min_dism_build": 19041,
+      "servicing": {
+        "revision": null,
+        "kb": "KB5120249",
+        "released": "2026-08-11",
+        "update_id": "73800bd8-4d85-415b-b38b-601e36cc7bae"
+      },
+      "packages": [
+        {
+          "kind": "lcu",
+          "apply_order": 1,
+          "kb": "KB5120249",
+          "filename": "windows10.0-kb5120249-x64_60fb191db791c5c8bbd533eeb0224481ea01a01a.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/d/msdownload/update/software/secu/2026/08/windows10.0-kb5120249-x64_60fb191db791c5c8bbd533eeb0224481ea01a01a.msu",
+          "sha256": null,
+          "sha1": "60fb191db791c5c8bbd533eeb0224481ea01a01a",
+          "size_bytes": 938722696,
+          "targets": ["winre", "install", "boot"],
+          "populated": true
+        }
+      ]
+    },
+
+    {
+      "id": "win10-ltsc-2019",
+      "display_name": "Windows 10 Enterprise LTSC 2019",
+      "major_version": 10,
+      "build": 17763,
+      "arch": "x64",
+      "patch_strategy": "separate",
+      "min_dism_build": 17763,
+      "servicing": {
+        "revision": null,
+        "kb": "KB5120238",
+        "released": "2026-08-11",
+        "update_id": "e3a23284-c799-4bcf-8bc9-1640354d8e25"
+      },
+      "packages": [
+        {
+          "kind": "ssu",
+          "apply_order": 1,
+          "kb": null,
+          "url": null,
+          "sha256": null,
+          "sha1": null,
+          "size_bytes": null,
+          "targets": ["winre", "install", "boot"],
+          "populated": false,
+          "note": "Separate SSU is not listed in the LCU download dialog; needs its own catalog search"
+        },
+        {
+          "kind": "lcu",
+          "apply_order": 2,
+          "kb": "KB5120238",
+          "filename": "windows10.0-kb5120238-x64_9260c045d550484393347c8505b2c7252f488ed5.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/d/msdownload/update/software/secu/2026/08/windows10.0-kb5120238-x64_9260c045d550484393347c8505b2c7252f488ed5.msu",
+          "sha256": null,
+          "sha1": "9260c045d550484393347c8505b2c7252f488ed5",
+          "size_bytes": 902190172,
+          "targets": ["winre", "install", "boot"],
+          "populated": true
+        }
+      ]
+    },
+
+    {
+      "id": "win10-ltsb-2016",
+      "display_name": "Windows 10 Enterprise LTSB 2016",
+      "major_version": 10,
+      "build": 14393,
+      "arch": "x64",
+      "patch_strategy": "separate",
+      "min_dism_build": 14393,
+      "servicing": {
+        "revision": null,
+        "kb": "KB5120418",
+        "released": "2026-08-11",
+        "update_id": "0e38286d-03bf-43c1-83ff-3e2117c9ee92"
+      },
+      "packages": [
+        {
+          "kind": "ssu",
+          "apply_order": 1,
+          "kb": null,
+          "url": null,
+          "sha256": null,
+          "sha1": null,
+          "size_bytes": null,
+          "targets": ["winre", "install", "boot"],
+          "populated": false,
+          "note": "Separate SSU is not listed in the LCU download dialog; needs its own catalog search"
+        },
+        {
+          "kind": "lcu",
+          "apply_order": 2,
+          "kb": "KB5120418",
+          "filename": "windows10.0-kb5120418-x64_01010497460913dcc8c962bc430af7ad7b58dfca.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/secu/2026/08/windows10.0-kb5120418-x64_01010497460913dcc8c962bc430af7ad7b58dfca.msu",
+          "sha256": null,
+          "sha1": "01010497460913dcc8c962bc430af7ad7b58dfca",
+          "size_bytes": 1904511114,
+          "targets": ["winre", "install", "boot"],
+          "populated": true
+        }
+      ]
+    }
+  ]
+}
