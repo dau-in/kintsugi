@@ -149,6 +149,34 @@ extraction it can verify the Authenticode signature of `setup.exe` and `boot.wim
 with DISM that `install.wim` reports the build and revision the catalog claims. Forging an
 image that also passes those is a far higher bar than replacing a file on a mirror.
 
+### Editions, SKUs, architectures and languages
+
+An **edition** is a build and a servicing level. An **image** is one concrete disc of that
+edition. They are separate in the catalog because they multiply differently: one cumulative
+update serves every SKU, architecture and language of a build, so folding discs into editions
+would duplicate the servicing data dozens of times over.
+
+**Verified on a live machine, 2026-08:** Windows 10 IoT Enterprise LTSC 2021 (SKU
+`IoTEnterpriseS`) reports build 19044.7663 having installed KB5120249 — the same update this
+catalog lists for Enterprise LTSC 2021. **IoT and Enterprise share servicing entirely.** They
+differ in support lifetime and activation, not in updates. That measurement also fixed a null:
+KB5120249 produces revision 19044.7663.
+
+**IoT Enterprise LTSC is not a niche variant to defer.** It carries a **ten-year** support
+window against Enterprise LTSC's five — 2034 versus 2029 for the 2024 release — and it is the
+SKU that supports digital-license activation, which is why a large share of the audience runs
+it. It exists for LTSC 2021 and 2024 only; 2019, 2016 and 2015 are Enterprise-only.
+
+**Architectures:** x64 and x86 for the Windows 10 editions; x64 only for Windows 11 LTSC 2024.
+
+**Languages:** roughly 25-30 per edition. The catalog carries one entry per
+(SKU, architecture, language) triple, which is why it must be generated rather than
+hand-maintained — the full matrix runs to hundreds of images.
+
+**Selection never guesses.** Handing someone an English disc when they asked for Spanish, or
+x64 when they asked for x86, produces an install that is wrong in a way only discovered
+afterwards. A missing combination is a question to ask, not something to substitute.
+
 ### Scope boundary: activation is a separate product, not a forbidden one
 
 Kintsugi downloads genuine Microsoft binaries and applies them using Microsoft's documented

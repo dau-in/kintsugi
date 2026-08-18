@@ -155,50 +155,48 @@ func downloadAndVerify(t *testing.T, pkg catalog.Package) {
 	t.Logf("Authenticode signature valid")
 }
 
-// TestCatalogISOsResolve checks every base image the catalog points at. These
-// come from a mirror rather than Microsoft, so confirming that each URL is live
-// and serves exactly the recorded number of bytes is the cheapest way to notice
-// an item being taken down or replaced.
-func TestCatalogISOsResolve(t *testing.T) {
+// TestCatalogImagesResolve checks every base image the catalog points at. These
+// come from a mirror rather than Microsoft, so confirming each URL is live and
+// serves exactly the recorded byte count is the cheapest way to notice an item
+// being taken down or replaced.
+func TestCatalogImagesResolve(t *testing.T) {
 	c := loadCatalog(t)
 	client := &http.Client{Timeout: 90 * time.Second}
 
 	for _, e := range c.Editions {
-		t.Run(e.ID, func(t *testing.T) {
-			var reachable int
+		for _, im := range e.Images {
+			name := fmt.Sprintf("%s/%s/%s/%s", e.ID, im.SKU, im.Arch, im.Language)
+			t.Run(name, func(t *testing.T) {
+				var reachable int
+				for _, s := range im.Sources {
+					req, err := http.NewRequest(http.MethodHead, s.URL, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					resp, err := client.Do(req)
+					if err != nil {
+						t.Logf("  %s unreachable: %v", s.Host, err)
+						continue
+					}
+					resp.Body.Close()
 
-			for _, s := range e.ISO.Sources {
-				req, err := http.NewRequest(http.MethodHead, s.URL, nil)
-				if err != nil {
-					t.Fatal(err)
+					if resp.StatusCode != http.StatusOK {
+						t.Logf("  %s returned %s", s.Host, resp.Status)
+						continue
+					}
+					if resp.ContentLength != im.SizeBytes {
+						t.Errorf("  %s serves %d bytes, catalog says %d",
+							s.Host, resp.ContentLength, im.SizeBytes)
+						continue
+					}
+					reachable++
+					t.Logf("  %.2f GB OK", float64(resp.ContentLength)/(1<<30))
 				}
-				resp, err := client.Do(req)
-				if err != nil {
-					t.Logf("  %s unreachable: %v", s.Host, err)
-					continue
+				// One dead mirror is survivable; none is not.
+				if reachable == 0 {
+					t.Errorf("no working source for %s", im.Filename)
 				}
-				resp.Body.Close()
-
-				if resp.StatusCode != http.StatusOK {
-					t.Logf("  %s returned %s", s.Host, resp.Status)
-					continue
-				}
-				if resp.ContentLength != e.ISO.SizeBytes {
-					t.Errorf("  %s serves %d bytes, catalog says %d",
-						s.Host, resp.ContentLength, e.ISO.SizeBytes)
-					continue
-				}
-				reachable++
-				t.Logf("  %s  %.2f GB  OK", s.Host, float64(resp.ContentLength)/(1<<30))
-			}
-
-			// One dead mirror is survivable; none is not.
-			if reachable == 0 {
-				t.Errorf("no working source for %s: the edition cannot be built", e.ISO.Filename)
-			}
-			if !e.ISO.HashCorroborated {
-				t.Logf("  note: hash not corroborated by an independent publisher")
-			}
-		})
+			})
+		}
 	}
 }

@@ -170,9 +170,9 @@ func TestRejectsGappedApplyOrder(t *testing.T) {
 	}
 }
 
-// TestISOsArePresent checks every edition can actually be built: without a base
-// image the update packages have nothing to apply to.
-func TestISOsArePresent(t *testing.T) {
+// TestImagesArePresent checks every edition can actually be built: without a
+// base image the update packages have nothing to apply to.
+func TestImagesArePresent(t *testing.T) {
 	c, err := Load(examplePath)
 	if err != nil {
 		t.Fatal(err)
@@ -180,45 +180,108 @@ func TestISOsArePresent(t *testing.T) {
 
 	for _, e := range c.Editions {
 		t.Run(e.ID, func(t *testing.T) {
-			if e.ISO.Filename == "" {
-				t.Error("no ISO filename")
+			if len(e.Images) == 0 {
+				t.Fatal("no images")
 			}
-			if e.ISO.SizeBytes <= 0 {
-				t.Error("no ISO size")
+			for _, im := range e.Images {
+				algo, hash := im.BestHash()
+				if hash == "" {
+					t.Errorf("%s/%s/%s has no hash: an image from a mirror must be verifiable",
+						im.SKU, im.Arch, im.Language)
+				}
+				t.Logf("%-11s %-5s %-6s %.2f GB  %s  corroborated=%v",
+					im.SKU, im.Arch, im.Language,
+					float64(im.SizeBytes)/(1<<30), algo, im.HashCorroborated)
 			}
-			if len(e.ISO.Sources) == 0 {
-				t.Error("no ISO sources")
-			}
-			algo, hash := e.ISO.BestHash()
-			if hash == "" {
-				t.Fatal("no hash: an image from a mirror must be verifiable")
-			}
-			t.Logf("%.2f GB, %s, corroborated=%v",
-				float64(e.ISO.SizeBytes)/(1<<30), algo, e.ISO.HashCorroborated)
 		})
 	}
 }
 
-// TestISORejectsUnverifiable pins the rule that matters most for images: the
-// bytes come from a mirror, so a missing hash is not a gap to fill in later, it
-// is a reason to refuse the entry.
-func TestISORejectsUnverifiable(t *testing.T) {
-	valid := ISO{
-		Filename:  "x.iso",
-		SizeBytes: 100,
-		SHA1:      "abc",
-		Sources:   []Source{{Host: "archive.org", URL: "https://example.org/x.iso"}},
-	}
-	if err := valid.validate(); err != nil {
-		t.Fatalf("a well-formed ISO must validate: %v", err)
+// TestIoTSKUPresentWhereItExists pins the SKUs that matter. IoT Enterprise LTSC
+// is not a nicety: it carries a ten-year support window against Enterprise's
+// five, and it is what many users actually run.
+func TestIoTSKUPresentWhereItExists(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	cases := map[string]func(ISO) ISO{
-		"no hash":     func(i ISO) ISO { i.SHA1 = ""; i.SHA256 = ""; return i },
-		"no sources":  func(i ISO) ISO { i.Sources = nil; return i },
-		"no filename": func(i ISO) ISO { i.Filename = ""; return i },
-		"no size":     func(i ISO) ISO { i.SizeBytes = 0; return i },
-		"plain http": func(i ISO) ISO {
+	withIoT := map[string]bool{"win10-ltsc-2021": true, "win11-ltsc-2024": true}
+
+	for _, e := range c.Editions {
+		t.Run(e.ID, func(t *testing.T) {
+			if got := e.HasSKU("iot"); got != withIoT[e.ID] {
+				t.Errorf("HasSKU(iot) = %v, want %v", got, withIoT[e.ID])
+			}
+			if !e.HasSKU("enterprise") {
+				t.Error("every edition ships as Enterprise LTSC")
+			}
+			if withIoT[e.ID] {
+				if _, ok := e.SelectImage("iot", "x64", "en-us"); !ok {
+					t.Error("declares the IoT SKU but has no IoT image")
+				}
+			}
+		})
+	}
+}
+
+// TestSelectImageDoesNotGuess covers the rule that a missing combination is a
+// question to ask, not something to substitute silently.
+func TestSelectImageDoesNotGuess(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, ok := find(c, "win10-ltsc-2021")
+	if !ok {
+		t.Fatal("win10-ltsc-2021 not found")
+	}
+
+	if _, ok := e.SelectImage("enterprise", "x86", "es-es"); !ok {
+		t.Error("Spanish x86 should be available for LTSC 2021")
+	}
+	if _, ok := e.SelectImage("enterprise", "x86", "ja-jp"); ok {
+		t.Error("an unavailable language must not fall back to another")
+	}
+	if _, ok := e.SelectImage("iot", "x86", "en-us"); ok {
+		t.Error("an unavailable architecture must not fall back to another")
+	}
+
+	langs := e.Languages("enterprise", "x64")
+	if len(langs) < 2 {
+		t.Errorf("expected several languages for enterprise/x64, got %v", langs)
+	}
+	t.Logf("enterprise/x64 languages: %v", langs)
+}
+
+func find(c *Catalog, id string) (Edition, bool) {
+	for _, e := range c.Editions {
+		if e.ID == id {
+			return e, true
+		}
+	}
+	return Edition{}, false
+}
+
+// TestImageRejectsUnverifiable pins the rule that matters most for images: the
+// bytes come from a mirror, so a missing hash is not a gap to fill in later, it
+// is a reason to refuse the entry.
+func TestImageRejectsUnverifiable(t *testing.T) {
+	valid := Image{
+		SKU: "enterprise", Arch: "x64", Language: "en-us",
+		Filename: "x.iso", SizeBytes: 100, SHA1: "abc",
+		Sources: []Source{{Host: "archive.org", URL: "https://example.org/x.iso"}},
+	}
+	if err := valid.validate(); err != nil {
+		t.Fatalf("a well-formed image must validate: %v", err)
+	}
+
+	cases := map[string]func(Image) Image{
+		"no hash":     func(i Image) Image { i.SHA1 = ""; i.SHA256 = ""; return i },
+		"no sources":  func(i Image) Image { i.Sources = nil; return i },
+		"no filename": func(i Image) Image { i.Filename = ""; return i },
+		"no size":     func(i Image) Image { i.SizeBytes = 0; return i },
+		"plain http": func(i Image) Image {
 			i.Sources = []Source{{URL: "http://example.org/x.iso"}}
 			return i
 		},
@@ -232,22 +295,38 @@ func TestISORejectsUnverifiable(t *testing.T) {
 	}
 }
 
-// TestISOHostIsNotRestricted documents a deliberate asymmetry: update packages
+// TestImageHostIsNotRestricted documents a deliberate asymmetry: update packages
 // must come from Microsoft hosts, images need not. The image is verified by
 // hash, so pinning a host would only remove the ability to fall back.
-func TestISOHostIsNotRestricted(t *testing.T) {
-	i := ISO{
-		Filename:  "x.iso",
-		SizeBytes: 100,
-		SHA1:      "abc",
-		Sources:   []Source{{Host: "somewhere-else", URL: "https://not-microsoft.example/x.iso"}},
+func TestImageHostIsNotRestricted(t *testing.T) {
+	i := Image{
+		SKU: "enterprise", Arch: "x64", Language: "en-us",
+		Filename: "x.iso", SizeBytes: 100, SHA1: "abc",
+		Sources: []Source{{Host: "elsewhere", URL: "https://not-microsoft.example/x.iso"}},
 	}
 	if err := i.validate(); err != nil {
 		t.Errorf("a non-Microsoft image host must be allowed when a hash is present: %v", err)
 	}
-
-	// The opposite still holds for packages.
 	if err := checkHost("https://not-microsoft.example/x.msu"); err == nil {
 		t.Error("update packages must still be restricted to Microsoft hosts")
+	}
+}
+
+// TestRejectsDuplicateImage guards against the generator emitting the same disc
+// twice, which would make selection a coin flip.
+func TestRejectsDuplicateImage(t *testing.T) {
+	im := Image{
+		SKU: "enterprise", Arch: "x64", Language: "en-us",
+		Filename: "x.iso", SizeBytes: 100, SHA1: "abc",
+		Sources: []Source{{URL: "https://example.org/x.iso"}},
+	}
+	e := Edition{
+		ID: "test", MajorVersion: 10, Build: 19044, Strategy: StrategyCombined,
+		SKUs:     map[string]SKU{"enterprise": {}},
+		Images:   []Image{im, im},
+		Packages: []Package{{Kind: KindLCU, ApplyOrder: 1, Targets: []string{"install"}}},
+	}
+	if err := e.validate(); err == nil {
+		t.Error("a duplicate image must be rejected")
 	}
 }

@@ -58,17 +58,17 @@ type Catalog struct {
 
 // Edition is one servicable Windows edition.
 type Edition struct {
-	ID           string        `json:"id"`
-	DisplayName  string        `json:"display_name"`
-	MajorVersion int           `json:"major_version"`
-	Build        int           `json:"build"`
-	Arch         string        `json:"arch"`
-	Strategy     PatchStrategy `json:"patch_strategy"`
-	MinDISMBuild int           `json:"min_dism_build"`
-	Lifecycle    *Lifecycle    `json:"lifecycle,omitempty"`
-	Servicing    Servicing     `json:"servicing"`
-	ISO          ISO           `json:"iso"`
-	Packages     []Package     `json:"packages"`
+	ID           string         `json:"id"`
+	DisplayName  string         `json:"display_name"`
+	MajorVersion int            `json:"major_version"`
+	Build        int            `json:"build"`
+	Strategy     PatchStrategy  `json:"patch_strategy"`
+	MinDISMBuild int            `json:"min_dism_build"`
+	Lifecycle    *Lifecycle     `json:"lifecycle,omitempty"`
+	Servicing    Servicing      `json:"servicing"`
+	SKUs         map[string]SKU `json:"skus"`
+	Images       []Image        `json:"images"`
+	Packages     []Package      `json:"packages"`
 }
 
 // Lifecycle is present only on editions that have reached end of support.
@@ -186,8 +186,25 @@ func (e Edition) validate() error {
 	if e.Strategy != StrategyCombined && e.Strategy != StrategySeparate {
 		return fmt.Errorf("unknown patch_strategy %q", e.Strategy)
 	}
-	if err := e.ISO.validate(); err != nil {
-		return fmt.Errorf("iso: %w", err)
+	if len(e.Images) == 0 {
+		return fmt.Errorf("no images: the edition cannot be built")
+	}
+	seenImage := make(map[string]bool, len(e.Images))
+	for n, im := range e.Images {
+		if err := im.validate(); err != nil {
+			return fmt.Errorf("image %d: %w", n, err)
+		}
+		if _, ok := e.SKUs[im.SKU]; !ok {
+			return fmt.Errorf("image %d references sku %q, which the edition does not declare", n, im.SKU)
+		}
+		// One disc per SKU, architecture and language. A duplicate means the
+		// generator emitted the same image twice, and picking either at random
+		// would be a coin flip the user cannot see.
+		key := im.SKU + "/" + im.Arch + "/" + im.Language
+		if seenImage[key] {
+			return fmt.Errorf("duplicate image for %s", key)
+		}
+		seenImage[key] = true
 	}
 	if len(e.Packages) == 0 {
 		return fmt.Errorf("no packages")
@@ -277,11 +294,16 @@ func checkHost(raw string) error {
 // This is the same trust model already used for update packages, and the reason
 // Sources is a list: an item can be taken down, and the image should not be tied
 // to any single host.
-type ISO struct {
-	// Filename is Microsoft's own name for the image, which encodes the
-	// edition and a release identifier.
-	Filename string `json:"filename"`
+type Image struct {
+	// SKU is "enterprise" or "iot". IoT carries a ten-year support window
+	// against five, which is why many users prefer it.
+	SKU      string `json:"sku"`
+	Arch     string `json:"arch"`
 	Language string `json:"language"`
+
+	// Filename is Microsoft's own name for the image, which encodes the
+	// edition, language, architecture and a release identifier.
+	Filename string `json:"filename"`
 
 	SizeBytes int64 `json:"size_bytes"`
 
@@ -303,6 +325,13 @@ type ISO struct {
 	Sources []Source `json:"sources"`
 }
 
+// SKU records what is true of a sales channel rather than of a disc: its
+// support window. Enterprise LTSC gets five years, IoT ten. SupportEnds is nil
+// where it has not been established yet.
+type SKU struct {
+	SupportEnds *string `json:"support_ends"`
+}
+
 // Source is one place an image can be fetched from.
 type Source struct {
 	Host string `json:"host"`
@@ -310,14 +339,14 @@ type Source struct {
 }
 
 // BestHash returns the strongest available hash and its algorithm name.
-func (i ISO) BestHash() (algo, hash string) {
+func (i Image) BestHash() (algo, hash string) {
 	if i.SHA256 != "" {
 		return "SHA256", i.SHA256
 	}
 	return "SHA1", i.SHA1
 }
 
-func (i ISO) validate() error {
+func (i Image) validate() error {
 	if i.Filename == "" {
 		return fmt.Errorf("no filename")
 	}
@@ -349,4 +378,37 @@ func (i ISO) validate() error {
 		}
 	}
 	return nil
+}
+
+// SelectImage finds the image matching a SKU, architecture and language.
+//
+// There is deliberately no fallback to "close enough": silently handing someone
+// an English disc when they asked for Spanish, or x64 when they asked for x86,
+// produces an install that is wrong in a way they only discover after the fact.
+// A missing combination is an answerable question, not something to paper over.
+func (e Edition) SelectImage(sku, arch, language string) (Image, bool) {
+	for _, im := range e.Images {
+		if im.SKU == sku && im.Arch == arch && im.Language == language {
+			return im, true
+		}
+	}
+	return Image{}, false
+}
+
+// Languages lists the languages available for a SKU and architecture.
+func (e Edition) Languages(sku, arch string) []string {
+	var out []string
+	for _, im := range e.Images {
+		if im.SKU == sku && im.Arch == arch {
+			out = append(out, im.Language)
+		}
+	}
+	return out
+}
+
+// HasSKU reports whether the edition ships in a given SKU. Not every edition
+// does: the IoT variants exist only for LTSC 2021 and 2024.
+func (e Edition) HasSKU(sku string) bool {
+	_, ok := e.SKUs[sku]
+	return ok
 }
