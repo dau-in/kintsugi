@@ -348,7 +348,13 @@ Space peaks to account for (stages do not automatically reuse each other's space
 MVP implementation:
 - Compute the estimate up front, based on the selected edition
 - Check free space with a safety margin (~20% extra)
-- User-configurable working directory
+- User-configurable working directory, and it should be **splittable**. Measured on a real
+  machine: the bulk stages (ISO, extracted media, packages, output ISO — roughly 30 GB) are
+  sequential and run acceptably on a spinning disk, but DISM servicing is small random I/O
+  against WinSxS and is several times slower there. Put the mount point and DISM
+  `/ScratchDir` on the fastest volume — about 25 GB for a 26100 image — and leave the bulk
+  wherever there is room. Treating the working directory as one path forces the user to
+  choose between speed and capacity when they could have both.
 - Automatic cleanup of scratch/mounted WIM on completion *and* on failure
 
 ---
