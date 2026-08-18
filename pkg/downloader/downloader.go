@@ -76,14 +76,35 @@ func Download(ctx context.Context, pkg catalog.Package, opts Options) (string, e
 	if pkg.SHA1 == "" && pkg.SHA256 == "" {
 		return "", fmt.Errorf("package %s carries no hash: refusing to download unverifiable content", pkg.Kind)
 	}
+	return fetch(ctx, target{
+		filename:  pkg.Filename,
+		url:       pkg.URL,
+		sha256:    pkg.SHA256,
+		sha1:      pkg.SHA1,
+		sizeBytes: pkg.SizeBytes,
+	}, opts)
+}
+
+// target is one file to fetch and prove. Packages and images differ in where
+// they come from and how many places can serve them, but not in how they are
+// verified once the bytes start arriving.
+type target struct {
+	filename  string
+	url       string
+	sha256    string
+	sha1      string
+	sizeBytes int64
+}
+
+func fetch(ctx context.Context, pkg target, opts Options) (string, error) {
 
 	if err := os.MkdirAll(opts.Dir, 0o755); err != nil {
 		return "", fmt.Errorf("create download directory: %w", err)
 	}
 
-	name := pkg.Filename
+	name := pkg.filename
 	if name == "" {
-		name = filepath.Base(pkg.URL)
+		name = filepath.Base(pkg.url)
 	}
 	finalPath := filepath.Join(opts.Dir, name)
 
@@ -92,7 +113,7 @@ func Download(ctx context.Context, pkg catalog.Package, opts Options) (string, e
 		client = &http.Client{}
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pkg.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pkg.url, nil)
 	if err != nil {
 		return "", fmt.Errorf("build request: %w", err)
 	}
@@ -126,7 +147,7 @@ func Download(ctx context.Context, pkg catalog.Package, opts Options) (string, e
 	sha1sum := sha1.New()
 	sha256sum := sha256.New()
 
-	total := pkg.SizeBytes
+	total := pkg.sizeBytes
 	if total <= 0 {
 		total = resp.ContentLength
 	}
@@ -142,14 +163,14 @@ func Download(ctx context.Context, pkg catalog.Package, opts Options) (string, e
 		return "", fmt.Errorf("close temporary file: %w", err)
 	}
 
-	if pkg.SizeBytes > 0 && written != pkg.SizeBytes {
+	if pkg.sizeBytes > 0 && written != pkg.sizeBytes {
 		return "", fmt.Errorf("%s: got %d bytes, catalog says %d: %w",
-			name, written, pkg.SizeBytes, ErrHashMismatch)
+			name, written, pkg.sizeBytes, ErrHashMismatch)
 	}
-	if err := checkHash("SHA256", pkg.SHA256, sha256sum, name); err != nil {
+	if err := checkHash("SHA256", pkg.sha256, sha256sum, name); err != nil {
 		return "", err
 	}
-	if err := checkHash("SHA1", pkg.SHA1, sha1sum, name); err != nil {
+	if err := checkHash("SHA1", pkg.sha1, sha1sum, name); err != nil {
 		return "", err
 	}
 
@@ -216,4 +237,45 @@ func copyWithProgress(ctx context.Context, dst io.Writer, src io.Reader, tee io.
 			return p.Downloaded, readErr
 		}
 	}
+}
+
+// DownloadImage fetches a base installation image, trying each source in turn.
+//
+// Unlike update packages, images are not served by Microsoft, so the catalog
+// lists several places to get one. A source that is unreachable or serving the
+// wrong bytes is not fatal on its own; running out of sources is.
+//
+// The hash is what makes fetching from a mirror safe at all, so an image with
+// no hash is refused before any bytes move rather than being downloaded and
+// trusted.
+func DownloadImage(ctx context.Context, img catalog.Image, opts Options) (string, error) {
+	if img.SHA1 == "" && img.SHA256 == "" {
+		return "", fmt.Errorf("image %s carries no hash: refusing to download unverifiable content", img.Filename)
+	}
+	if len(img.Sources) == 0 {
+		return "", fmt.Errorf("image %s has no sources", img.Filename)
+	}
+
+	var errs []error
+	for _, s := range img.Sources {
+		// A cancelled context should stop the whole attempt, not roll on to the
+		// next mirror.
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+
+		path, err := fetch(ctx, target{
+			filename:  img.Filename,
+			url:       s.URL,
+			sha256:    img.SHA256,
+			sha1:      img.SHA1,
+			sizeBytes: img.SizeBytes,
+		}, opts)
+		if err == nil {
+			return path, nil
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", s.Host, err))
+	}
+
+	return "", fmt.Errorf("no source could supply %s: %w", img.Filename, errors.Join(errs...))
 }

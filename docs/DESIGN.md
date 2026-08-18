@@ -50,9 +50,10 @@ Reasons:
 - A single fixed build for the whole lifecycle → it only receives security CUs that bump the
   revision; there is never a major build jump. This removes the complex feature-update↔CU
   matching logic that consumer channels require (21H2/22H2/23H2/24H2, each with its own CUs).
-- Usually ships as a single edition (Enterprise LTSC / IoT Enterprise LTSC) → avoids the
-  multi-edition WIM problem (Home+Pro+Edu in one image), which multiplies disk usage and
-  complexity.
+- Ships far fewer editions per image than consumer channels. **Measured, not assumed:** the
+  LTSC 2021 install.wim carries two indices, Enterprise LTSC and Enterprise N LTSC — not one,
+  as an earlier draft of this section claimed. That is still a great deal simpler than
+  Home+Pro+Edu, but the multi-edition problem is not avoided outright. See §8.
 
 **"Legacy" section (future phase, with disclaimer):**
 - Windows 8.1, 8, 7, XP, older Server releases.
@@ -1010,6 +1011,50 @@ alert is raised):**
       Releases HTTPS alone)
 - [ ] Decide arm64 support for the MVP (recommendation: defer; the schema already allows it)
 
+
+### Measured against a real medium (LTSC 2021, 2026-08)
+
+Extracting the actual ISO corrected four assumptions in this document. All figures below come
+from `dism /Get-WimInfo` on the real image, not from documentation.
+
+**`install.wim` contains two editions, not one.** §3 claimed LTSC "usually ships as a single
+edition, avoiding the multi-edition WIM problem". That is wrong:
+
+| Index | Name | Expanded size |
+|---|---|---|
+| 1 | Windows 10 Enterprise LTSC | 13.55 GB |
+| 2 | Windows 10 Enterprise N LTSC | 13.15 GB |
+
+The N variant is the EU build without media playback components. The multi-edition problem is
+therefore smaller than in consumer channels, but real. Microsoft's reference script services
+every index, which would double both runtime and the servicing peak.
+
+**Decision: service and export only the index the user selected.** Servicing the N edition to
+produce an image nobody asked for doubles a forty-minute stage and enlarges the output. The
+selected index is exported alone, which also shrinks the resulting ISO. The choice must be
+explicit in the UI, since an image silently containing one edition instead of two is a
+difference the user should see.
+
+**`boot.wim` also carries two images** — WinPE (index 1) and Windows Setup (index 2). This is
+expected and matches Microsoft's sequence, where index 2 is the one `setup.exe` is taken from.
+
+**`setup.exe` exists twice, at different versions.** On the medium root it is 10.0.19041.1,
+while `sources\setup.exe` is 10.0.19041.1266. The root file is a launcher stub; the copy step
+in §8 targets `sources\setup.exe`. Copying to the wrong one would leave Setup mismatched in
+exactly the way Microsoft warns about.
+
+**`setuphost.exe` is not exclusive to 24H2.** It is present in the 19044 medium at version
+10.0.19041.1253. The earlier note here misread Microsoft's script: what is gated on build
+26100 or newer is *extracting it from `boot.wim`*, not the file existing at all.
+
+**Boot manager paths must be searched, not assumed.** `efi\microsoft\boot\bootmgfw.efi` does
+not exist on this medium. Microsoft's script scans recursively for `b*.efi` and matches by
+filename for exactly this reason; hardcoding a path fails silently on media that place it
+elsewhere.
+
+**Disk implication.** One mounted index needs about 13.5 GB, and the export needs room for a
+new `install.wim` beside the original. Servicing a single index keeps the peak near the §9
+estimate; servicing both would not.
 ### Captured fixtures and what they do not cover
 
 `pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the
