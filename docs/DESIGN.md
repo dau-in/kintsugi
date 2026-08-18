@@ -106,6 +106,49 @@ the LTSC engine is mature and proven.
 
 **Non-negotiable rule:** always verify the hash before continuing the pipeline.
 
+### Where base images come from — DECISION
+
+Microsoft is not a usable source for these images, verified 2026-08:
+
+- The **Windows 10 Enterprise evaluation download has been retired**. The page now redirects
+  to a "move to Windows 11" blog post, so LTSC 2021, 2019, LTSB 2016 and 2015 have no
+  Microsoft-hosted route at all.
+- The **Windows 11 Enterprise LTSC 2024 evaluation still exists**, but behind a registration
+  form that cannot be automated.
+
+Telling users to go find the ISO themselves was considered and rejected: it destroys the
+premise. Most people who would benefit from this tool do not know where to look, and sending
+them out to search is exactly the friction the project exists to remove.
+
+**Decision: the image is fetched from a mirror, and the hash is what makes that safe.**
+
+This is the same trust model already proven for update packages. A mirror serving anything
+other than the exact image Microsoft published fails verification and never reaches the
+pipeline. The host stops being something to trust and becomes something to check, which is a
+far easier property to obtain.
+
+**Two asymmetries with update packages, both deliberate:**
+
+1. **No host allowlist for images.** Packages must come from Microsoft hosts because that is
+   both possible and meaningful. Images cannot, so pinning a host would only remove the
+   ability to fall back. Verification moves entirely onto the hash.
+2. **Sources is a list, not a single URL.** An archived item can be taken down. The catalog
+   records the image's *identity* — Microsoft's own filename, exact size, hashes — and several
+   places to get it. When one dies the user never notices.
+
+**Hash corroboration is tracked explicitly.** A hash computed by whoever serves the bytes
+proves only that you received what they store; it says nothing about whether that matches
+Microsoft's release. Only an independent publisher of the same hash bridges that gap, so
+`hash_corroborated` records which entries have it. Verified for LTSC 2021: archive.org's
+computed SHA1 matches the SHA1 published by files.rg-adguard.net, `2fb2897373c4f71b06f449
+0943b3d564b0f0fd6d`. The other four editions currently rest on a single publisher and should
+be corroborated before release.
+
+**A stronger check exists and should be used.** Kintsugi opens the image anyway, so after
+extraction it can verify the Authenticode signature of `setup.exe` and `boot.wim`, and confirm
+with DISM that `install.wim` reports the build and revision the catalog claims. Forging an
+image that also passes those is a far higher bar than replacing a file on a mirror.
+
 ### Scope boundary: activation is a separate product, not a forbidden one
 
 Kintsugi downloads genuine Microsoft binaries and applies them using Microsoft's documented

@@ -17,6 +17,20 @@
         "released": "2026-08-11",
         "update_id": "84d8dd32-6250-435c-8884-133c1daa4464"
       },
+      "iso": {
+        "filename": "en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00.iso",
+        "language": "en-us",
+        "size_bytes": 5125844992,
+        "sha256": null,
+        "sha1": "ab341c71d7c83cd5f4dd15e74a6ddda6ea303c46",
+        "hash_corroborated": false,
+        "sources": [
+          {
+            "host": "archive.org",
+            "url": "https://archive.org/download/en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00_202509/en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00.iso"
+          }
+        ]
+      },
       "packages": [
         {
           "kind": "checkpoint_lcu",
@@ -27,7 +41,11 @@
           "sha256": "819632610a101af11c72907fb13ff05b5fb4222c0e263ee9a03bcc1d1d5f26a4",
           "sha1": "953449672073f8fb99badb4cc6d5d7849b9c83e8",
           "size_bytes": 533761740,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true
         },
         {
@@ -39,7 +57,11 @@
           "sha256": "ee85559d909c6b45fbf0a1a31466e48f1e825c01c39bc52ce934424703b95ea0",
           "sha1": "dc58f03fef04b4c611e0db0ab3fadfb301194113",
           "size_bytes": 5103847049,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true
         },
         {
@@ -51,7 +73,9 @@
           "sha256": "34b7f4672cbb635499b4ebc2fb92565bab7ea211eecaaaacdae4bfa1109bb998",
           "sha1": "dc3ee80e601b05d4b88b17e5af99e9833cdc7b7a",
           "size_bytes": 172673922,
-          "targets": ["winre"],
+          "targets": [
+            "winre"
+          ],
           "apply_method": "dism_add_package",
           "populated": true
         },
@@ -64,14 +88,15 @@
           "sha256": "e7de8cd4894c087c67f711437b5ee3702724f1a72eee2172153c2257fd1dc5aa",
           "sha1": "ad6d6fd66268f6d99cb87cbf1865eeed51846a75",
           "size_bytes": 17959034,
-          "targets": ["media_sources"],
+          "targets": [
+            "media_sources"
+          ],
           "apply_method": "expand_exe",
           "month_mismatch": "2026-07 Setup DU paired with 2026-08 LCU; no 2026-08 Setup DU published",
           "populated": true
         }
       ]
     },
-
     {
       "id": "win10-ltsc-2021",
       "display_name": "Windows 10 Enterprise LTSC 2021",
@@ -86,6 +111,20 @@
         "released": "2026-08-11",
         "update_id": "73800bd8-4d85-415b-b38b-601e36cc7bae"
       },
+      "iso": {
+        "filename": "en-us_windows_10_enterprise_ltsc_2021_x64_dvd_d289cf96.iso",
+        "language": "en-us",
+        "size_bytes": 4899461120,
+        "sha256": "c90a6df8997bf49e56b9673982f3e80745058723a707aef8f22998ae6479597d",
+        "sha1": "2fb2897373c4f71b06f4490943b3d564b0f0fd6d",
+        "hash_corroborated": true,
+        "sources": [
+          {
+            "host": "archive.org",
+            "url": "https://archive.org/download/en-us_windows_10_enterprise_ltsc_2021_x64_dvd_d289cf96/en-us_windows_10_enterprise_ltsc_2021_x64_dvd_d289cf96.iso"
+          }
+        ]
+      },
       "packages": [
         {
           "kind": "lcu",
@@ -96,12 +135,15 @@
           "sha256": null,
           "sha1": "60fb191db791c5c8bbd533eeb0224481ea01a01a",
           "size_bytes": 938722696,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true
         }
       ]
     },
-
     {
       "id": "win10-ltsc-2019",
       "display_name": "Windows 10 Enterprise LTSC 2019",
@@ -116,6 +158,20 @@
         "released": "2026-08-11",
         "update_id": "e3a23284-c799-4bcf-8bc9-1640354d8e25"
       },
+      "iso": {
+        "filename": "en_windows_10_enterprise_ltsc_2019_x64_dvd_5795bb03.iso",
+        "language": "en-us",
+        "size_bytes": 4330432512,
+        "sha256": null,
+        "sha1": "615a77ecd40e82d5d69dc9da5c6a6e1265f88e28",
+        "hash_corroborated": false,
+        "sources": [
+          {
+            "host": "archive.org",
+            "url": "https://archive.org/download/en_windows_10_enterprise_ltsc_2019_x64_dvd_5795bb03_202302/en_windows_10_enterprise_ltsc_2019_x64_dvd_5795bb03.iso"
+          }
+        ]
+      },
       "packages": [
         {
           "kind": "ssu",
@@ -126,7 +182,11 @@
           "sha256": null,
           "sha1": "81d09dc6978520e1a6d44b3b15567667f83eba2c",
           "size_bytes": 14473143,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true,
           "note": "One-time prerequisite from 2021-08, the last standalone SSU published for 1809; later LCUs are combined"
         },
@@ -139,12 +199,15 @@
           "sha256": null,
           "sha1": "9260c045d550484393347c8505b2c7252f488ed5",
           "size_bytes": 902190172,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true
         }
       ]
     },
-
     {
       "id": "win10-ltsb-2016",
       "display_name": "Windows 10 Enterprise LTSB 2016",
@@ -159,6 +222,20 @@
         "released": "2026-08-11",
         "update_id": "0e38286d-03bf-43c1-83ff-3e2117c9ee92"
       },
+      "iso": {
+        "filename": "en_windows_10_enterprise_2016_ltsb_x64.iso",
+        "language": "en-us",
+        "size_bytes": 3577901056,
+        "sha256": null,
+        "sha1": "031ed6acdc47b8f582c781b039f501d83997a1cf",
+        "hash_corroborated": false,
+        "sources": [
+          {
+            "host": "archive.org",
+            "url": "https://archive.org/download/en_windows_10_enterprise_2016_ltsb_x64/en_windows_10_enterprise_2016_ltsb_x64.iso"
+          }
+        ]
+      },
       "packages": [
         {
           "kind": "ssu",
@@ -169,7 +246,11 @@
           "sha256": null,
           "sha1": "cb878683b15f15cdd36dcd41be0d077553f3335d",
           "size_bytes": 12814587,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true,
           "note": "1607 still receives a fresh standalone SSU every month; must be re-resolved each cycle"
         },
@@ -182,12 +263,15 @@
           "sha256": null,
           "sha1": "01010497460913dcc8c962bc430af7ad7b58dfca",
           "size_bytes": 1904511114,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true
         }
       ]
     },
-
     {
       "id": "win10-ltsb-2015",
       "display_name": "Windows 10 Enterprise LTSB 2015",
@@ -208,6 +292,20 @@
         "released": "2025-10-14",
         "update_id": "a9d4eba2-c458-4a07-a0c6-4690f70f2678"
       },
+      "iso": {
+        "filename": "en_windows_10_enterprise_2015_ltsb_x64_dvd_6848446.iso",
+        "language": "en-us",
+        "size_bytes": 3692136448,
+        "sha256": null,
+        "sha1": "264d48c902e6b586a1ed965062f7da4d4da99b35",
+        "hash_corroborated": false,
+        "sources": [
+          {
+            "host": "archive.org",
+            "url": "https://archive.org/download/en_windows_10_enterprise_2015_ltsb_x64_dvd_6848446/en_windows_10_enterprise_2015_ltsb_x64_dvd_6848446.iso"
+          }
+        ]
+      },
       "packages": [
         {
           "kind": "ssu",
@@ -218,7 +316,11 @@
           "sha256": null,
           "sha1": "3b8f34e54db81e02c66f22fffa6c9cadc553611b",
           "size_bytes": 12341287,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true
         },
         {
@@ -230,7 +332,11 @@
           "sha256": null,
           "sha1": "8850aa27c06aee37ca18242bf43c4586c8ce8704",
           "size_bytes": 1323951963,
-          "targets": ["winre", "install", "boot"],
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
           "populated": true
         }
       ]

@@ -169,3 +169,85 @@ func TestRejectsGappedApplyOrder(t *testing.T) {
 		t.Error("a gap in apply_order must be rejected: the sequence would be ambiguous")
 	}
 }
+
+// TestISOsArePresent checks every edition can actually be built: without a base
+// image the update packages have nothing to apply to.
+func TestISOsArePresent(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, e := range c.Editions {
+		t.Run(e.ID, func(t *testing.T) {
+			if e.ISO.Filename == "" {
+				t.Error("no ISO filename")
+			}
+			if e.ISO.SizeBytes <= 0 {
+				t.Error("no ISO size")
+			}
+			if len(e.ISO.Sources) == 0 {
+				t.Error("no ISO sources")
+			}
+			algo, hash := e.ISO.BestHash()
+			if hash == "" {
+				t.Fatal("no hash: an image from a mirror must be verifiable")
+			}
+			t.Logf("%.2f GB, %s, corroborated=%v",
+				float64(e.ISO.SizeBytes)/(1<<30), algo, e.ISO.HashCorroborated)
+		})
+	}
+}
+
+// TestISORejectsUnverifiable pins the rule that matters most for images: the
+// bytes come from a mirror, so a missing hash is not a gap to fill in later, it
+// is a reason to refuse the entry.
+func TestISORejectsUnverifiable(t *testing.T) {
+	valid := ISO{
+		Filename:  "x.iso",
+		SizeBytes: 100,
+		SHA1:      "abc",
+		Sources:   []Source{{Host: "archive.org", URL: "https://example.org/x.iso"}},
+	}
+	if err := valid.validate(); err != nil {
+		t.Fatalf("a well-formed ISO must validate: %v", err)
+	}
+
+	cases := map[string]func(ISO) ISO{
+		"no hash":     func(i ISO) ISO { i.SHA1 = ""; i.SHA256 = ""; return i },
+		"no sources":  func(i ISO) ISO { i.Sources = nil; return i },
+		"no filename": func(i ISO) ISO { i.Filename = ""; return i },
+		"no size":     func(i ISO) ISO { i.SizeBytes = 0; return i },
+		"plain http": func(i ISO) ISO {
+			i.Sources = []Source{{URL: "http://example.org/x.iso"}}
+			return i
+		},
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := mutate(valid).validate(); err == nil {
+				t.Errorf("%s must be rejected", name)
+			}
+		})
+	}
+}
+
+// TestISOHostIsNotRestricted documents a deliberate asymmetry: update packages
+// must come from Microsoft hosts, images need not. The image is verified by
+// hash, so pinning a host would only remove the ability to fall back.
+func TestISOHostIsNotRestricted(t *testing.T) {
+	i := ISO{
+		Filename:  "x.iso",
+		SizeBytes: 100,
+		SHA1:      "abc",
+		Sources:   []Source{{Host: "somewhere-else", URL: "https://not-microsoft.example/x.iso"}},
+	}
+	if err := i.validate(); err != nil {
+		t.Errorf("a non-Microsoft image host must be allowed when a hash is present: %v", err)
+	}
+
+	// The opposite still holds for packages.
+	if err := checkHost("https://not-microsoft.example/x.msu"); err == nil {
+		t.Error("update packages must still be restricted to Microsoft hosts")
+	}
+}

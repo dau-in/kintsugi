@@ -67,6 +67,7 @@ type Edition struct {
 	MinDISMBuild int           `json:"min_dism_build"`
 	Lifecycle    *Lifecycle    `json:"lifecycle,omitempty"`
 	Servicing    Servicing     `json:"servicing"`
+	ISO          ISO           `json:"iso"`
 	Packages     []Package     `json:"packages"`
 }
 
@@ -185,6 +186,9 @@ func (e Edition) validate() error {
 	if e.Strategy != StrategyCombined && e.Strategy != StrategySeparate {
 		return fmt.Errorf("unknown patch_strategy %q", e.Strategy)
 	}
+	if err := e.ISO.validate(); err != nil {
+		return fmt.Errorf("iso: %w", err)
+	}
 	if len(e.Packages) == 0 {
 		return fmt.Errorf("no packages")
 	}
@@ -259,4 +263,90 @@ func checkHost(raw string) error {
 		}
 	}
 	return fmt.Errorf("host %q is not a Microsoft download host", u.Hostname())
+}
+
+// ISO is the base installation image an edition is built from.
+//
+// Unlike update packages, the image is not fetched from Microsoft: Microsoft
+// retired the Windows 10 evaluation download, and the Windows 11 LTSC one sits
+// behind a registration form that cannot be automated. The bytes therefore come
+// from a mirror, and **the hash is what makes that safe** — a mirror serving
+// anything other than the exact image Microsoft published fails verification
+// and never reaches the pipeline.
+//
+// This is the same trust model already used for update packages, and the reason
+// Sources is a list: an item can be taken down, and the image should not be tied
+// to any single host.
+type ISO struct {
+	// Filename is Microsoft's own name for the image, which encodes the
+	// edition and a release identifier.
+	Filename string `json:"filename"`
+	Language string `json:"language"`
+
+	SizeBytes int64 `json:"size_bytes"`
+
+	// SHA256 is preferred but not always published for these images. SHA1 is
+	// always recorded.
+	SHA256 string `json:"sha256"`
+	SHA1   string `json:"sha1"`
+
+	// HashCorroborated records whether an independent party published the same
+	// hash, rather than it coming only from whoever is serving the bytes.
+	//
+	// A host-computed hash proves you received what that host stores; it says
+	// nothing about whether that matches what Microsoft released. Only
+	// corroboration from a separate publisher bridges that gap, so the
+	// distinction is recorded rather than assumed and the UI can warn on it.
+	HashCorroborated bool `json:"hash_corroborated"`
+
+	// Sources are candidate locations, tried in order.
+	Sources []Source `json:"sources"`
+}
+
+// Source is one place an image can be fetched from.
+type Source struct {
+	Host string `json:"host"`
+	URL  string `json:"url"`
+}
+
+// BestHash returns the strongest available hash and its algorithm name.
+func (i ISO) BestHash() (algo, hash string) {
+	if i.SHA256 != "" {
+		return "SHA256", i.SHA256
+	}
+	return "SHA1", i.SHA1
+}
+
+func (i ISO) validate() error {
+	if i.Filename == "" {
+		return fmt.Errorf("no filename")
+	}
+	if i.SizeBytes <= 0 {
+		return fmt.Errorf("no size")
+	}
+	// Without a hash the image is unverifiable, and an unverifiable image from
+	// a mirror is exactly what this design refuses to accept.
+	if i.SHA1 == "" && i.SHA256 == "" {
+		return fmt.Errorf("no hash: an image from a mirror must be verifiable")
+	}
+	if len(i.Sources) == 0 {
+		return fmt.Errorf("no sources")
+	}
+
+	for n, s := range i.Sources {
+		if s.URL == "" {
+			return fmt.Errorf("source %d has no URL", n)
+		}
+		// Deliberately no host allowlist here, unlike update packages. The
+		// image is verified by hash, so the host is interchangeable; pinning
+		// one would defeat the point of keeping several.
+		u, err := url.Parse(s.URL)
+		if err != nil {
+			return fmt.Errorf("source %d: malformed URL: %w", n, err)
+		}
+		if u.Scheme != "https" {
+			return fmt.Errorf("source %d: scheme is %q, want https", n, u.Scheme)
+		}
+	}
+	return nil
 }
