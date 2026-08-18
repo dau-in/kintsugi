@@ -9,3 +9,8 @@
 *.esd binary
 *.msu binary
 *.cab binary
+
+# DISM output fixtures must survive byte for byte. They record carriage return
+# framing that git's text normalization would silently destroy, which would
+# make the parser tests assert against output DISM never produced.
+pkg/dism/testdata/** -text
