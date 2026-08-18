@@ -1,0 +1,11 @@
+
+Deployment Image Servicing and Management tool
+Version: 10.0.19041.3636
+
+
+Error: 2
+
+Unable to access the image. 
+Make sure that the image path and the Windows directory for the image exist and you have Read permissions on the folder.
+
+The DISM log file can be found at C:\Windows\Logs\DISM\dism.log

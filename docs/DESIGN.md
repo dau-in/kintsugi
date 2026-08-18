@@ -715,10 +715,21 @@ The real output is a fixed-width bar with the percentage embedded, carrying **on
 
 Three design consequences, none optional:
 
-1. **DISM updates the bar with carriage return (`\r`), not newline (`\n`).** A `bufio.Scanner`
-   with the default `ScanLines` blocks until the stage finishes — the progress bar would not
-   move at all during the 20-40 minutes of patching. **Requires a custom `bufio.SplitFunc`
-   that splits on both `\r` and `\n`.** This single detail makes or breaks the whole section.
+1. **Corrected by measurement: when stdout is a pipe, DISM terminates every progress update
+   with `\r\n`.** Captured from a real run (`pkg/dism/testdata/mount-wim.txt`), each update is
+   literally `\r[=====   9.0%   ] \r\n` — a leading carriage return, then the bar, then CRLF.
+   The counts make it unambiguous: 206 CR against 106 LF in one capture, so the extra CRs are
+   the leading ones, not unterminated lines.
+
+   This **contradicts the original claim** in this section, which held that DISM emits no
+   newlines and that a default `bufio.Scanner` would therefore block until the stage ended.
+   Under a pipe — the only way Kintsugi ever invokes DISM — `ScanLines` works, yielding lines
+   that carry a leading `\r` to strip.
+
+   A `SplitFunc` splitting on both `\r` and `\n` is still what we implement, for two reasons:
+   it costs nothing, and console-attached DISM may genuinely behave as originally described.
+   But the reasoning is now "cheap insurance", not "the thing that makes or breaks the
+   section". The fixtures are the specification; re-derive nothing from the old assumption.
 2. **The correct regex targets a decimal:** `(\d{1,3}(?:[.,]\d)?)%`. Comma is accepted
    alongside period because of the next point.
 3. **DISM localizes its output to the system language**, and with it the decimal separator
@@ -927,3 +938,25 @@ alert is raised):**
 - [ ] Choose a signing mechanism for `catalog.json` itself (minisign vs. relying on GitHub
       Releases HTTPS alone)
 - [ ] Decide arm64 support for the MVP (recommendation: defer; the schema already allows it)
+
+### Captured fixtures and what they do not cover
+
+`pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the
+exit code stored beside each capture. What they establish:
+
+- Progress framing and percentage format, verified rather than assumed.
+- The mount table output the Signal Guard parses, including the clean "No mounted images
+  found." case.
+- The **decimal** error form: a failing command prints `Error: 2`, not a hex code. The parser
+  must accept both `Error: <decimal>` and `Error: 0x…`, since this document's tolerated-error
+  list (§8) is written in hex.
+
+What they do **not** cover, and must not be assumed from them:
+
+- The two errors the pipeline deliberately tolerates, `0x8007007e` and `0x800F0806`. Producing
+  either needs a real Windows image; the synthetic WIM has no `Windows` directory, so every
+  `/Image:` operation against it fails early with `Error: 2` instead.
+- Any output from a long-running servicing operation. The captured runs last seconds; a real
+  LCU injection runs for tens of minutes and may pace its output differently.
+
+Both gaps close on the first real servicing run and should be captured then.

@@ -1,0 +1,12 @@
+
+Deployment Image Servicing and Management tool
+Version: 10.0.19041.3636
+
+Details for image : C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\sample.wim
+
+Index : 1
+Name : KintsugiSample
+Description : <undefined>
+Size : 100,663,296 bytes
+
+The operation completed successfully.

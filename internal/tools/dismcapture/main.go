@@ -29,6 +29,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"unsafe"
 )
 
 func main() {
@@ -200,13 +202,38 @@ func seed(dir string) error {
 	return nil
 }
 
-// isElevated reports whether the process can perform administrative operations.
-// Opening a raw physical drive handle is the cheapest reliable probe.
+// isElevated reports whether the process is running with an elevated token.
+//
+// This asks Windows directly rather than probing for a side effect. An earlier
+// version tried to open a raw physical drive handle, which reported "not
+// elevated" even under UAC elevation and blocked the tool from running at all.
 func isElevated() bool {
-	f, err := os.Open(`\.\PHYSICALDRIVE0`)
+	var token syscall.Token
+	proc, err := syscall.GetCurrentProcess()
 	if err != nil {
 		return false
 	}
-	f.Close()
-	return true
+	if err := syscall.OpenProcessToken(proc, syscall.TOKEN_QUERY, &token); err != nil {
+		return false
+	}
+	defer token.Close()
+
+	// TOKEN_ELEVATION is a single DWORD: non-zero when the token is elevated.
+	var elevated uint32
+	var returned uint32
+	err = syscall.GetTokenInformation(
+		token,
+		tokenElevation,
+		(*byte)(unsafe.Pointer(&elevated)),
+		uint32(unsafe.Sizeof(elevated)),
+		&returned,
+	)
+	if err != nil {
+		return false
+	}
+	return elevated != 0
 }
+
+// tokenElevation is TOKEN_INFORMATION_CLASS.TokenElevation, which the syscall
+// package does not export.
+const tokenElevation = 20

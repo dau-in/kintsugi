@@ -1,0 +1,2 @@
+command: dism.exe /English /Image:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\mount /Cleanup-Image /StartComponentCleanup
+exit_code: 2

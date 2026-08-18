@@ -1,0 +1,2 @@
+command: dism.exe /English /Get-MountedWimInfo
+exit_code: 0

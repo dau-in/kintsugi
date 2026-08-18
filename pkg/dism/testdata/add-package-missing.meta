@@ -1,0 +1,2 @@
+command: dism.exe /English /Image:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\mount /Add-Package /PackagePath:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\does-not-exist.msu
+exit_code: 2

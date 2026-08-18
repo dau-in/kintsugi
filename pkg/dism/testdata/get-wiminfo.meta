@@ -1,0 +1,2 @@
+command: dism.exe /English /Get-WimInfo /WimFile:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\sample.wim
+exit_code: 0

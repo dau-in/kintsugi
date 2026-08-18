@@ -1,0 +1,2 @@
+command: dism.exe /English /Mount-Wim /WimFile:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\sample.wim /Index:1 /MountDir:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\mount
+exit_code: 0

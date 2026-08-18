@@ -1,0 +1,2 @@
+command: dism.exe /English /Capture-Image /ImageFile:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\sample.wim /CaptureDir:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\source /Name:KintsugiSample /Compress:fast
+exit_code: 0

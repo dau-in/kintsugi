@@ -1,0 +1,10 @@
+
+Deployment Image Servicing and Management tool
+Version: 10.0.19041.3636
+
+Mounted images:
+
+
+No mounted images found.
+
+The operation completed successfully.

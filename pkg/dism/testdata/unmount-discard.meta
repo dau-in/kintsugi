@@ -1,0 +1,2 @@
+command: dism.exe /English /Unmount-Wim /MountDir:C:\Users\D\AppData\Local\Temp\kintsugi-dismcapture-1874496341\mount /Discard
+exit_code: 0
