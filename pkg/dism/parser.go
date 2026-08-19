@@ -231,18 +231,28 @@ func parseError(line string) (uint32, string, bool) {
 	return uint32(code), raw, true
 }
 
-// isStageLabel reports whether a line looks like a stage announcement rather
-// than header text or a detail field.
+// isStageLabel reports whether a line announces a stage, rather than being
+// header text, a detail field, or prose.
+//
+// The rule is deliberately narrow: a stage label carries no colon, no path
+// separator, and few words. Anything looser starts classifying sentences as
+// stages. The line pointing at the DISM log did exactly that, and it surfaced
+// in a failure message as the stage the error supposedly happened during.
 func isStageLabel(line string) bool {
 	if strings.HasPrefix(line, bannerPrefix) || strings.HasPrefix(line, versionPrefix) {
 		return false
 	}
-	// Detail lines are "Key : value"; DISM pads the colon with spaces.
-	if strings.Contains(line, " : ") {
+	// Detail fields carry a colon, and so do the Windows paths that appear in
+	// explanatory lines.
+	if strings.ContainsAny(line, `:\/`) {
 		return false
 	}
-	// Explanatory sentences that follow an error are not stages.
+	// Sentences end in a period; stage labels do not.
 	if strings.HasSuffix(line, ".") {
+		return false
+	}
+	// A label is a few words, not a clause.
+	if len(line) > 48 {
 		return false
 	}
 	return true

@@ -1055,6 +1055,48 @@ elsewhere.
 **Disk implication.** One mounted index needs about 13.5 GB, and the export needs room for a
 new `install.wim` beside the original. Servicing a single index keeps the peak near the §9
 estimate; servicing both would not.
+
+### First complete servicing run — measured 2026-08-18
+
+The full sequence ran against real media for the first time and completed cleanly. Timings
+below are from LTSC 2021 (19044.1288 base) receiving KB5120249, on a 7200 RPM SATA drive:
+
+| Step | Duration |
+|---|---|
+| Mount install.wim | 1m13s |
+| Copy winre.wim out of the mount | 7s |
+| Mount winre.wim (nested) | 9s |
+| Add cumulative update to winre.wim | 12m56s |
+| Clean up winre.wim | 4s |
+| Unmount winre.wim | 38s |
+| Add cumulative update to install.wim (first pass) | **47m19s** |
+| Add cumulative update to install.wim (final pass) | 6m35s |
+| Clean up install.wim | 5m32s |
+| Unmount install.wim | 2m17s |
+| **Total** | **~77 minutes** |
+
+**The estimate elsewhere in this document of "20-40 minutes" for patching was low.** One
+edition, one architecture, one language takes over an hour before the ISO is even rebuilt, and
+that is with the mount on a spinning disk. The UI must not promise a number it cannot keep;
+quote a range and show elapsed time rather than a countdown.
+
+**One step dominates.** Applying the cumulative update to install.wim is 70% of the run. Any
+future optimisation belongs there and nowhere else.
+
+**`0x800F0823` is normal, not exceptional.** It fired on *both* the WinRE and the main OS
+passes. A combined SSU+LCU installs its servicing-stack half, then needs that half in place to
+install the rest, and DISM says so plainly: "Try the command again." Microsoft's reference
+script does not handle this, because its example starts from recent media. Ours starts from
+November 2021 media receiving an August 2026 update — a gap of almost five years — and this is
+what that gap produces. Retrying once resolves it; the retry is why the first pass costs 47
+minutes rather than roughly half that.
+
+**Still unverified.** Neither `0x8007007e` nor `0x800F0806` appeared in this run, so both
+remain implemented from documentation alone. The former is documented for WinRE and WinPE and
+may yet appear when boot.wim is serviced; the latter follows from adding optional components,
+which this run did not do. Committing, exporting, servicing boot.wim, copying the media
+binaries and rebuilding the ISO are all still untested — this run discarded its changes by
+design.
 ### Captured fixtures and what they do not cover
 
 `pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the

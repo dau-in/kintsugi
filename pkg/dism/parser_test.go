@@ -286,3 +286,40 @@ func TestResultCarriesNoVerdict(t *testing.T) {
 	// The sentence is recorded for diagnostics, and that is all it is for.
 	// Nothing in this package turns it into a verdict.
 }
+
+// TestStageLabelRejectsProse guards a real regression: the line pointing at the
+// DISM log was being taken as a stage name, and then reported as the stage a
+// failure happened during. Anything with a colon, a path, or sentence length is
+// not a label.
+func TestStageLabelRejectsProse(t *testing.T) {
+	labels := []string{"Mounting image", "Saving image", "Unmounting image"}
+	for _, l := range labels {
+		if !isStageLabel(l) {
+			t.Errorf("%q should be recognised as a stage label", l)
+		}
+	}
+
+	notLabels := []string{
+		`The DISM log file can be found at C:\Windows\Logs\DISM\dism.log`,
+		"Image Version: 10.0.19041.1",
+		"Deployment Image Servicing and Management tool",
+		"Version: 10.0.26100.2454",
+		"The operation completed successfully.",
+		"Package may have failed due to pending updates to servicing components",
+		`Processing 1 of 1 - Adding package Z:\work\packages\update.msu`,
+	}
+	for _, l := range notLabels {
+		if isStageLabel(l) {
+			t.Errorf("%q must not be taken as a stage label", l)
+		}
+	}
+}
+
+// TestFailureStageIsSane checks the same thing end to end against the captured
+// failure fixture.
+func TestFailureStageIsSane(t *testing.T) {
+	res, _ := parseFixture(t, "add-package-missing")
+	if strings.Contains(res.Description, "log file") || strings.Contains(res.Description, `\`) {
+		t.Errorf("stage description picked up prose: %q", res.Description)
+	}
+}

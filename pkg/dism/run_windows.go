@@ -23,6 +23,17 @@ const (
 	// CodePendingOperations is CBS_E_PENDING during main-OS cleanup, raised
 	// when an earlier step queued work that needs a boot. Warn and continue.
 	CodePendingOperations uint32 = 0x800F0806
+
+	// CodeNewServicingStackRequired means a combined package installed its
+	// servicing-stack half and now needs that newer stack to install the rest.
+	//
+	// This one is retried rather than tolerated, which is a different thing.
+	// DISM's own message is "Try the command again", and the second attempt
+	// succeeds because the stack it was waiting for is the one the first
+	// attempt installed. Observed applying an August 2026 cumulative update to
+	// LTSC 2021 media from November 2021: the wider the gap between image and
+	// update, the more likely this is.
+	CodeNewServicingStackRequired uint32 = 0x800F0823
 )
 
 // defaultThrottle keeps progress updates at a rate a terminal can render.
