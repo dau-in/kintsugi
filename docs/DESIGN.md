@@ -3,7 +3,9 @@
 > TUI tool to download genuine Windows ISOs (LTSC/LTSB first) and slipstream the latest
 > updates before installing, eliminating hours of post-install Windows Update.
 
-**Status: design phase. No code yet.**
+**Status: the servicing pipeline works end to end.** A real LTSC 2021 ISO has been
+downloaded, verified, serviced and rebuilt into a bootable image (§8). What remains untested
+is whether that image boots, which needs a VM.
 
 This document records *decisions and their rationale* — the "why" behind the implementation,
 kept so that reversing a decision later is a deliberate act rather than an accident.
@@ -1097,6 +1099,57 @@ may yet appear when boot.wim is serviced; the latter follows from adding optiona
 which this run did not do. Committing, exporting, servicing boot.wim, copying the media
 binaries and rebuilding the ISO are all still untested — this run discarded its changes by
 design.
+
+### End to end: a serviced ISO, measured 2026-08-19
+
+The complete sequence ran with changes committed and produced a bootable image. LTSC 2021
+(19044.1288 base) receiving KB5120249, single index, on a 7200 RPM SATA drive.
+
+| Phase | Duration |
+|---|---|
+| install.wim: mount, nested winre.wim, update ×2, cleanup | 1h20m |
+| install.wim: **unmount with save** | **34m49s** |
+| install.wim: export | 52s |
+| boot.wim: both indices, update, cleanup, export | 32m |
+| Copy serviced binaries onto the medium | 2s |
+| Rebuild ISO with oscdimg | 1m37s |
+| **Total** | **2h34m33s** |
+
+**Committing costs fifteen times what discarding does.** The same unmount took 34m49s with
+`/Commit` and 2m17s with `/Discard` in the earlier trial run. Writing a serviced 13.5 GB image
+back is a first-class stage, not a formality, and any progress display must treat it as one —
+a UI that shows "finishing up" for thirty-five minutes is lying.
+
+**Exporting is nearly free by comparison:** 52 seconds to write 4.68 GB. It is a WIM-to-WIM
+copy of already-compressed data, so its cost is bandwidth, not servicing.
+
+**The image grows, and by a lot.** Despite dropping the N edition, running component cleanup
+and exporting:
+
+| | Before | After |
+|---|---|---|
+| install.wim | 3.79 GB (two editions) | 4.68 GB (one edition) |
+| boot.wim | 612 MB | 564 MB |
+| ISO | 4.56 GB | **5.45 GB** |
+
+Five years of cumulative updates add roughly 900 MB to the finished ISO even after every size
+reduction available. This must be stated up front rather than discovered: users expect
+slipstreaming to save time, not to shrink anything, but a 20% larger ISO is still a surprise
+worth pre-empting. Note `boot.wim` did shrink, which is `/ResetBase` doing its job there.
+
+**`0x800F0823` fired on all four update applications** — WinRE, install.wim, and both boot.wim
+indices. It is not an edge case for this class of input; it is what happens whenever the base
+media is much older than the update. Without the retry the pipeline fails four times over.
+
+**Proof the binary copy step worked.** The medium's Setup binaries were 10.0.19041.1266 and
+.1253 before servicing and are 10.0.19041.7663 after, matching the revision KB5120249 produces.
+This is the step Microsoft warns causes Setup to fail at install time when skipped, and it is
+now verifiable by reading a version resource rather than by trusting that a copy happened.
+
+**Still unverified.** `0x8007007e` and `0x800F0806` did not appear even once, including on
+WinPE where the former is documented, so both remain implemented from documentation alone.
+And the decisive test is still outstanding: **nothing has booted this ISO.** Structure and
+versions are right; whether Windows Setup runs from it needs a VM.
 ### Captured fixtures and what they do not cover
 
 `pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the
