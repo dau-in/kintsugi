@@ -3,21 +3,23 @@
 // Command service runs the offline servicing sequence against an extracted
 // medium, following Microsoft's documented order.
 //
-// The first run of this against a real image is the moment the project's central
-// claim gets tested, so it is built to fail informatively: every DISM invocation
-// is logged verbatim, mounts are tracked so an abort can undo them in the right
-// order, and nothing is committed unless asked.
+// It is organised in phases so a long run can be resumed part-way rather than
+// repeated from the start: servicing install.wim alone takes over an hour, and
+// losing that to a mistake in a later step would be expensive.
 //
 // Requires an elevated terminal; DISM refuses to mount otherwise.
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/dau-in/kintsugi/pkg/dism"
@@ -26,12 +28,13 @@ import (
 
 func main() {
 	var (
-		media   = flag.String("media", "", "extracted media directory (required)")
-		lcu     = flag.String("lcu", "", "cumulative update .msu (required)")
-		work    = flag.String("work", "", "scratch directory (required)")
-		index   = flag.Int("index", 1, "install.wim index to service")
-		commit  = flag.Bool("commit", false, "save changes; without this the mount is discarded")
-		doWinRE = flag.Bool("winre", true, "also service the nested winre.wim")
+		media  = flag.String("media", "", "extracted media directory (required)")
+		lcu    = flag.String("lcu", "", "cumulative update .msu (required)")
+		work   = flag.String("work", "", "scratch directory (required)")
+		index  = flag.Int("index", 1, "install.wim index to service and keep")
+		commit = flag.Bool("commit", false, "save changes; without this every mount is discarded")
+		phases = flag.String("phases", "install,boot,media,iso", "comma-separated phases to run")
+		outISO = flag.String("out", "", "path of the ISO to build (iso phase)")
 	)
 	flag.Parse()
 
@@ -40,13 +43,40 @@ func main() {
 		os.Exit(2)
 	}
 
-	if err := run(*media, *lcu, *work, *index, *commit, *doWinRE); err != nil {
+	r := &run{
+		media: *media, lcu: *lcu, work: *work,
+		index: *index, commit: *commit, outISO: *outISO,
+		phases: split(*phases),
+	}
+	if err := r.execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "\nFAILED: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(media, lcu, work string, index int, commit, doWinRE bool) error {
+func split(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+type run struct {
+	media, lcu, work, outISO string
+	index                    int
+	commit                   bool
+	phases                   map[string]bool
+
+	tc     iso.Toolchain
+	mounts *dism.Mounts
+	ctx    context.Context
+	step   int
+}
+
+func (r *run) execute() error {
 	tc, err := iso.Detect()
 	if err != nil {
 		return err
@@ -54,175 +84,407 @@ func run(media, lcu, work string, index int, commit, doWinRE bool) error {
 	if tc.DISMPath == "" {
 		return fmt.Errorf("no dism.exe found")
 	}
-
-	installWim := filepath.Join(media, "sources", "install.wim")
-	mainMount := filepath.Join(work, "mount-main")
-	winreMount := filepath.Join(work, "mount-winre")
-	winreWork := filepath.Join(work, "winre.wim")
+	r.tc = tc
 
 	fmt.Printf("dism    %s\n", tc.DISMVersion)
-	fmt.Printf("image   %s (index %d)\n", installWim, index)
-	fmt.Printf("update  %s\n", filepath.Base(lcu))
-	fmt.Printf("commit  %v\n\n", commit)
+	fmt.Printf("oscdimg %s\n", orNone(tc.OscdimgPath))
+	fmt.Printf("media   %s\n", r.media)
+	fmt.Printf("index   %d\n", r.index)
+	fmt.Printf("commit  %v\n", r.commit)
+	fmt.Printf("phases  %s\n\n", strings.Join(keys(r.phases), ", "))
 
 	// A mount table left dirty by an earlier run would make everything below
 	// behave strangely, so refuse rather than pile on.
-	if orphans, err := dism.ListOrphans(context.Background(), tc.DISMPath); err != nil {
+	orphans, err := dism.ListOrphans(context.Background(), tc.DISMPath)
+	if err != nil {
 		return fmt.Errorf("checking for existing mounts: %w", err)
-	} else if len(orphans) > 0 {
+	}
+	if len(orphans) > 0 {
 		for _, o := range orphans {
 			fmt.Printf("  existing mount: %s (%s)\n", o.MountDir, o.Status)
 		}
 		return fmt.Errorf("%d image(s) already mounted; run dism /Cleanup-Wim first", len(orphans))
 	}
 
-	for _, d := range []string{mainMount, winreMount} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
+	r.mounts = dism.NewMounts(tc.DISMPath)
+
+	// The Signal Guard. Ctrl+C must not leave images mounted, so cleanup runs on
+	// a context that is deliberately not the one being cancelled.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	r.ctx = ctx
+	defer func() {
+		if held := r.mounts.Active(); len(held) > 0 {
+			fmt.Printf("\nreleasing %d mount(s)...\n", len(held))
+			for _, err := range r.mounts.DiscardAll(context.Background(), dism.Options{}) {
+				fmt.Printf("  %v\n", err)
+			}
+		}
+		r.verifyClean()
+	}()
+
+	start := time.Now()
+
+	if r.phases["install"] {
+		if err := r.serviceInstall(); err != nil {
+			return err
+		}
+	}
+	if r.phases["boot"] {
+		if err := r.serviceBoot(); err != nil {
+			return err
+		}
+	}
+	if r.phases["media"] {
+		if err := r.updateMedia(); err != nil {
+			return err
+		}
+	}
+	if r.phases["iso"] {
+		if err := r.buildISO(); err != nil {
 			return err
 		}
 	}
 
-	mounts := dism.NewMounts(tc.DISMPath)
+	fmt.Printf("\nall requested phases completed in %s\n", time.Since(start).Round(time.Second))
+	return nil
+}
 
-	// The Signal Guard. Ctrl+C must not leave images mounted, so the cleanup
-	// runs on a context that is deliberately *not* the one being cancelled.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	defer func() {
-		if held := mounts.Active(); len(held) > 0 {
-			fmt.Printf("\nreleasing %d mount(s)...\n", len(held))
-			for _, err := range mounts.DiscardAll(context.Background(), dism.Options{}) {
-				fmt.Printf("  %v\n", err)
-			}
-		}
-		verifyClean(tc.DISMPath)
-	}()
+// ---------- phases ----------
 
-	logOpts := func(stage string) dism.Options {
-		start := time.Now()
-		return dism.Options{
-			RawLog: os.Stdout,
-			OnProgress: func(p dism.Progress) {
-				fmt.Printf("\r  [%s] %5.1f%%  %s        ", stage, p.Percent,
-					time.Since(start).Round(time.Second))
-			},
-			Tolerate: []uint32{dism.CodeCombinedCUOnWinPE, dism.CodePendingOperations},
-		}
-	}
+func (r *run) serviceInstall() error {
+	installWim := filepath.Join(r.media, "sources", "install.wim")
+	mainMount := filepath.Join(r.work, "mount-main")
+	winreMount := filepath.Join(r.work, "mount-winre")
+	winreWork := filepath.Join(r.work, "winre.wim")
+	srcWinRE := filepath.Join(mainMount, "Windows", "System32", "Recovery", "winre.wim")
 
-	step := 0
-	do := func(name string, fn func() error) error {
-		step++
-		fmt.Printf("\n=== %d. %s ===\n", step, name)
-		start := time.Now()
-		if err := fn(); err != nil {
-			return fmt.Errorf("%s: %w", name, err)
-		}
-		fmt.Printf("\n  done in %s\n", time.Since(start).Round(time.Second))
-		return nil
-	}
-
-	if err := do("mount install.wim", func() error {
-		return mounts.Mount(ctx, installWim, index, mainMount, logOpts("mount"))
+	if err := r.do("mount install.wim", func() error {
+		return r.mounts.Mount(r.ctx, installWim, r.index, mainMount, r.opts("mount"))
 	}); err != nil {
 		return err
 	}
 
-	if doWinRE {
-		// winre.wim lives inside the image just mounted. It is copied out,
-		// serviced separately, and copied back, because DISM cannot mount an
-		// image that sits inside another mount.
-		srcWinRE := filepath.Join(mainMount, "Windows", "System32", "Recovery", "winre.wim")
+	// winre.wim sits inside the image just mounted. DISM cannot mount an image
+	// that lives inside another mount, so it is copied out, serviced, and put
+	// back.
+	if err := r.do("copy winre.wim out of the mounted image", func() error {
+		return copyFile(srcWinRE, winreWork)
+	}); err != nil {
+		return err
+	}
 
-		if err := do("copy winre.wim out of the mounted image", func() error {
-			return copyFile(srcWinRE, winreWork)
+	if err := r.do("mount winre.wim", func() error {
+		return r.mounts.Mount(r.ctx, winreWork, 1, winreMount, r.opts("winre"))
+	}); err != nil {
+		return err
+	}
+
+	if err := r.do("add cumulative update to winre.wim", func() error {
+		return r.addPackage(winreMount, r.opts("winre+cu"))
+	}); err != nil {
+		return err
+	}
+
+	// ResetBase belongs here and not on the main OS: Microsoft applies it to
+	// WinRE and WinPE only.
+	if err := r.do("clean up winre.wim", func() error {
+		return r.cleanup(winreMount, true, r.opts("winre clean"))
+	}); err != nil {
+		return err
+	}
+
+	if err := r.do("unmount winre.wim", func() error {
+		return r.mounts.Unmount(r.ctx, winreMount, r.commit, r.opts("winre unmount"))
+	}); err != nil {
+		return err
+	}
+
+	if r.commit {
+		winreExported := filepath.Join(r.work, "winre-exported.wim")
+		if err := r.do("export winre.wim", func() error {
+			return r.export(winreWork, 1, winreExported, r.opts("winre export"))
+		}); err != nil {
+			return err
+		}
+		if err := r.do("copy serviced winre.wim back into the image", func() error {
+			return copyFile(winreExported, srcWinRE)
+		}); err != nil {
+			return err
+		}
+	}
+
+	// Microsoft applies the update twice: once early, where its servicing-stack
+	// half takes effect, and once last so it lands after any component changes.
+	if err := r.do("add cumulative update to install.wim (servicing stack pass)", func() error {
+		return r.addPackage(mainMount, r.opts("main+ssu"))
+	}); err != nil {
+		return err
+	}
+	if err := r.do("add cumulative update to install.wim (final pass)", func() error {
+		return r.addPackage(mainMount, r.opts("main+cu"))
+	}); err != nil {
+		return err
+	}
+
+	if err := r.do("clean up install.wim", func() error {
+		return r.cleanup(mainMount, false, r.opts("main clean"))
+	}); err != nil {
+		return err
+	}
+
+	if err := r.do("unmount install.wim", func() error {
+		return r.mounts.Unmount(r.ctx, mainMount, r.commit, r.opts("main unmount"))
+	}); err != nil {
+		return err
+	}
+
+	if r.commit {
+		// The export is what actually shrinks the image; cleanup only marks
+		// components as removable. Exporting a single index also drops the
+		// edition the user did not ask for.
+		exported := filepath.Join(r.work, "install-exported.wim")
+		if err := r.do("export install.wim", func() error {
+			return r.export(installWim, r.index, exported, r.opts("main export"))
+		}); err != nil {
+			return err
+		}
+		if err := r.do("replace install.wim on the medium", func() error {
+			return replaceFile(exported, installWim)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *run) serviceBoot() error {
+	bootWim := filepath.Join(r.media, "sources", "boot.wim")
+	bootMount := filepath.Join(r.work, "mount-boot")
+	exported := filepath.Join(r.work, "boot-exported.wim")
+
+	_ = os.Remove(exported)
+
+	// boot.wim carries WinPE at index 1 and Windows Setup at index 2. Both are
+	// serviced; index 2 is also where the binaries the medium must match come
+	// from.
+	for idx := 1; idx <= 2; idx++ {
+		if err := r.do(fmt.Sprintf("mount boot.wim index %d", idx), func() error {
+			return r.mounts.Mount(r.ctx, bootWim, idx, bootMount, r.opts("boot mount"))
 		}); err != nil {
 			return err
 		}
 
-		if err := do("mount winre.wim", func() error {
-			return mounts.Mount(ctx, winreWork, 1, winreMount, logOpts("winre"))
+		if err := r.do(fmt.Sprintf("add cumulative update to boot.wim index %d", idx), func() error {
+			return r.addPackage(bootMount, r.opts("boot+cu"))
 		}); err != nil {
 			return err
 		}
 
-		if err := do("add cumulative update to winre.wim", func() error {
-			return addPackage(ctx, tc.DISMPath, winreMount, lcu, logOpts("winre+cu"))
+		if err := r.do(fmt.Sprintf("clean up boot.wim index %d", idx), func() error {
+			return r.cleanup(bootMount, true, r.opts("boot clean"))
 		}); err != nil {
 			return err
 		}
 
-		if err := do("clean up winre.wim", func() error {
-			return cleanup(ctx, tc.DISMPath, winreMount, true, logOpts("winre clean"))
+		if idx == 2 {
+			// Saved before unmounting, because after this the mount is gone.
+			// Windows Setup fails at install time if these do not match the
+			// serviced boot.wim.
+			if err := r.do("save setup binaries and boot manager from boot.wim", func() error {
+				return r.saveBootBinaries(bootMount)
+			}); err != nil {
+				return err
+			}
+		}
+
+		if err := r.do(fmt.Sprintf("unmount boot.wim index %d", idx), func() error {
+			return r.mounts.Unmount(r.ctx, bootMount, r.commit, r.opts("boot unmount"))
 		}); err != nil {
 			return err
 		}
 
-		if err := do("unmount winre.wim", func() error {
-			return mounts.Unmount(ctx, winreMount, commit, logOpts("winre unmount"))
-		}); err != nil {
-			return err
-		}
-
-		if commit {
-			if err := do("copy serviced winre.wim back", func() error {
-				return copyFile(winreWork, srcWinRE)
+		if r.commit {
+			if err := r.do(fmt.Sprintf("export boot.wim index %d", idx), func() error {
+				return r.export(bootWim, idx, exported, r.opts("boot export"))
 			}); err != nil {
 				return err
 			}
 		}
 	}
 
-	// Microsoft applies the cumulative update to the main OS twice: once early,
-	// where its servicing-stack half takes effect, and once last so it lands
-	// after any component changes. With no language or feature additions in
-	// between, the second pass is expected to be quick.
-	if err := do("add cumulative update to install.wim (servicing stack pass)", func() error {
-		return addPackage(ctx, tc.DISMPath, mainMount, lcu, logOpts("main+ssu"))
-	}); err != nil {
-		return err
+	if r.commit {
+		if err := r.do("replace boot.wim on the medium", func() error {
+			return replaceFile(exported, bootWim)
+		}); err != nil {
+			return err
+		}
 	}
-
-	if err := do("add cumulative update to install.wim (final pass)", func() error {
-		return addPackage(ctx, tc.DISMPath, mainMount, lcu, logOpts("main+cu"))
-	}); err != nil {
-		return err
-	}
-
-	// ResetBase is deliberately absent here: Microsoft applies it to WinRE and
-	// WinPE only. Size reduction on the main OS comes from the export instead.
-	if err := do("clean up install.wim", func() error {
-		return cleanup(ctx, tc.DISMPath, mainMount, false, logOpts("main clean"))
-	}); err != nil {
-		return err
-	}
-
-	if err := do("unmount install.wim", func() error {
-		return mounts.Unmount(ctx, mainMount, commit, logOpts("main unmount"))
-	}); err != nil {
-		return err
-	}
-
-	fmt.Println("\nservicing completed")
 	return nil
 }
 
-// addPackage applies a package, retrying once if the image asks for the newer
+// saveBootBinaries copies the files that must stay in step with the serviced
+// boot.wim into the scratch directory.
+func (r *run) saveBootBinaries(bootMount string) error {
+	saved := filepath.Join(r.work, "boot-binaries")
+	if err := os.MkdirAll(saved, 0o755); err != nil {
+		return err
+	}
+
+	// setuphost.exe is absent from older boot images; its absence is not an
+	// error, only its silent omission would be.
+	wanted := []string{
+		filepath.Join("sources", "setup.exe"),
+		filepath.Join("sources", "setuphost.exe"),
+		filepath.Join("Windows", "boot", "efi", "bootmgfw.efi"),
+		filepath.Join("Windows", "boot", "efi", "bootmgr.efi"),
+		filepath.Join("Windows", "boot", "efi", "boot.stl"),
+	}
+	for _, rel := range wanted {
+		src := filepath.Join(bootMount, rel)
+		if _, err := os.Stat(src); err != nil {
+			fmt.Printf("  %-24s not present in this image\n", filepath.Base(rel))
+			continue
+		}
+		if err := copyFile(src, filepath.Join(saved, filepath.Base(rel))); err != nil {
+			return err
+		}
+		fmt.Printf("  saved %s\n", filepath.Base(rel))
+	}
+	return nil
+}
+
+// updateMedia puts the saved binaries onto the medium.
+//
+// Boot manager files are matched by name wherever they appear rather than at an
+// assumed path: efi\microsoft\boot\bootmgfw.efi does not exist on all media,
+// and hardcoding it fails silently.
+func (r *run) updateMedia() error {
+	saved := filepath.Join(r.work, "boot-binaries")
+
+	return r.do("copy serviced binaries onto the medium", func() error {
+		for _, name := range []string{"setup.exe", "setuphost.exe"} {
+			src := filepath.Join(saved, name)
+			if _, err := os.Stat(src); err != nil {
+				continue
+			}
+			dst := filepath.Join(r.media, "sources", name)
+			if err := replaceFile(src, dst); err != nil {
+				return err
+			}
+			fmt.Printf("  sources\\%s\n", name)
+		}
+
+		bootmgfw := filepath.Join(saved, "bootmgfw.efi")
+		bootmgr := filepath.Join(saved, "bootmgr.efi")
+
+		return filepath.Walk(r.media, func(path string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() {
+				return err
+			}
+			var src string
+			switch strings.ToLower(info.Name()) {
+			case "bootx64.efi", "bootia32.efi", "bootaa64.efi", "bootmgfw.efi":
+				src = bootmgfw
+			case "bootmgr.efi":
+				src = bootmgr
+			default:
+				return nil
+			}
+			if _, statErr := os.Stat(src); statErr != nil {
+				return nil
+			}
+			if err := replaceFile(src, path); err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(r.media, path)
+			fmt.Printf("  %s\n", rel)
+			return nil
+		})
+	})
+}
+
+func (r *run) buildISO() error {
+	if r.tc.OscdimgPath == "" {
+		return fmt.Errorf("oscdimg.exe not found: install the Windows ADK Deployment Tools")
+	}
+	if r.outISO == "" {
+		return fmt.Errorf("-out is required for the iso phase")
+	}
+
+	etfs := filepath.Join(r.media, "boot", "etfsboot.com")
+	efisys := filepath.Join(r.media, "efi", "microsoft", "boot", "efisys.bin")
+	for _, f := range []string{etfs, efisys} {
+		if _, err := os.Stat(f); err != nil {
+			return fmt.Errorf("boot file missing: %s", f)
+		}
+	}
+
+	// Both boot entries are supplied so the image boots on BIOS and UEFI alike.
+	// Dropping either silently produces media that fails on half the machines
+	// it is used on.
+	bootdata := fmt.Sprintf("2#p0,e,b%s#pEF,e,b%s", etfs, efisys)
+
+	return r.do("build ISO with oscdimg", func() error {
+		cmd := exec.CommandContext(r.ctx, r.tc.OscdimgPath,
+			"-m", "-o", "-u2", "-udfver102",
+			"-bootdata:"+bootdata,
+			r.media, r.outISO)
+		out, err := cmd.CombinedOutput()
+		fmt.Printf("%s\n", strings.TrimSpace(string(out)))
+		if err != nil {
+			return err
+		}
+		info, err := os.Stat(r.outISO)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("  %.2f GB  %s\n", float64(info.Size())/(1<<30), r.outISO)
+		return nil
+	})
+}
+
+// ---------- helpers ----------
+
+func (r *run) do(name string, fn func() error) error {
+	r.step++
+	fmt.Printf("\n=== %d. %s ===\n", r.step, name)
+	start := time.Now()
+	if err := fn(); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	fmt.Printf("\n  done in %s\n", time.Since(start).Round(time.Second))
+	return nil
+}
+
+func (r *run) opts(stage string) dism.Options {
+	start := time.Now()
+	return dism.Options{
+		RawLog: os.Stdout,
+		OnProgress: func(p dism.Progress) {
+			fmt.Printf("\r  [%s] %5.1f%%  %s        ", stage, p.Percent,
+				time.Since(start).Round(time.Second))
+		},
+		Tolerate: []uint32{dism.CodeCombinedCUOnWinPE, dism.CodePendingOperations},
+	}
+}
+
+// addPackage applies the update, retrying once if the image asks for the newer
 // servicing stack that this very package just installed.
 //
 // A combined SSU+LCU is two packages in one file. When the image's stack is
 // older than the update expects, the first attempt installs the stack half and
-// then stops, reporting 0x800F0823 and advising a retry. The second attempt
-// finds the stack it needed and completes. One retry is the right number:
-// a third would mean something else is wrong and looping would only hide it.
-func addPackage(ctx context.Context, dismPath, imageDir, pkg string, opts dism.Options) error {
-	opts.Path = dismPath
-	opts.Args = []string{"/Image:" + imageDir, "/Add-Package", "/PackagePath:" + pkg}
+// stops, reporting 0x800F0823 and advising a retry; the second finds what it
+// needed. One retry is the right number: a third would mean something else is
+// wrong, and looping would hide it.
+func (r *run) addPackage(imageDir string, opts dism.Options) error {
+	opts.Path = r.tc.DISMPath
+	opts.Args = []string{"/Image:" + imageDir, "/Add-Package", "/PackagePath:" + r.lcu}
 
-	res, err := Run(ctx, opts)
+	res, err := runTolerant(r.ctx, opts)
 	if err != nil && res.HasCode(dism.CodeNewServicingStackRequired) {
 		fmt.Printf("\n  servicing stack updated by this package; retrying\n")
-		res, err = Run(ctx, opts)
+		res, err = runTolerant(r.ctx, opts)
 	}
 	if err != nil {
 		return err
@@ -233,43 +495,59 @@ func addPackage(ctx context.Context, dismPath, imageDir, pkg string, opts dism.O
 	return nil
 }
 
-func cleanup(ctx context.Context, dismPath, imageDir string, resetBase bool, opts dism.Options) error {
+func (r *run) cleanup(imageDir string, resetBase bool, opts dism.Options) error {
 	args := []string{"/Image:" + imageDir, "/Cleanup-Image", "/StartComponentCleanup"}
 	if resetBase {
 		args = append(args, "/ResetBase", "/Defer")
 	}
-	opts.Path = dismPath
+	opts.Path = r.tc.DISMPath
 	opts.Args = args
-	_, err := Run(ctx, opts)
+	_, err := runTolerant(r.ctx, opts)
 	return err
 }
 
-// Run wraps dism.Run so a tolerated failure is reported rather than fatal.
-func Run(ctx context.Context, opts dism.Options) (dism.Result, error) {
+func (r *run) export(src string, index int, dst string, opts dism.Options) error {
+	opts.Path = r.tc.DISMPath
+	opts.Args = []string{
+		"/Export-Image",
+		"/SourceImageFile:" + src,
+		fmt.Sprintf("/SourceIndex:%d", index),
+		"/DestinationImageFile:" + dst,
+	}
+	_, err := runTolerant(r.ctx, opts)
+	if err != nil {
+		return err
+	}
+	if info, statErr := os.Stat(dst); statErr == nil {
+		fmt.Printf("\n  %.2f GB\n", float64(info.Size())/(1<<30))
+	}
+	return nil
+}
+
+// runTolerant reports a tolerated failure rather than treating it as fatal.
+func runTolerant(ctx context.Context, opts dism.Options) (dism.Result, error) {
 	res, err := dism.Run(ctx, opts)
-	if err != nil && isTolerated(err) {
+	if err != nil && errors.Is(err, dism.ErrToleratedFailure) {
 		fmt.Printf("\n  tolerated: %v\n", err)
 		return res, nil
 	}
 	return res, err
 }
 
-func isTolerated(err error) bool {
-	return err != nil && errorsIs(err, dism.ErrToleratedFailure)
-}
-
-func errorsIs(err, target error) bool {
-	for err != nil {
-		if err == target {
-			return true
-		}
-		u, ok := err.(interface{ Unwrap() error })
-		if !ok {
-			return false
-		}
-		err = u.Unwrap()
+func (r *run) verifyClean() {
+	orphans, err := dism.ListOrphans(context.Background(), r.tc.DISMPath)
+	if err != nil {
+		fmt.Printf("could not verify the mount table: %v\n", err)
+		return
 	}
-	return false
+	if len(orphans) == 0 {
+		fmt.Println("mount table clean")
+		return
+	}
+	fmt.Printf("WARNING: %d mount(s) still held:\n", len(orphans))
+	for _, o := range orphans {
+		fmt.Printf("  %s (%s)\n", o.MountDir, o.Status)
+	}
 }
 
 func copyFile(src, dst string) error {
@@ -288,27 +566,36 @@ func copyFile(src, dst string) error {
 	}
 	defer out.Close()
 
-	n, err := out.ReadFrom(in)
-	if err != nil {
+	if _, err := out.ReadFrom(in); err != nil {
 		return err
 	}
-	fmt.Printf("  %.1f MB\n", float64(n)/(1<<20))
 	return out.Sync()
 }
 
-// verifyClean confirms the abort actually worked rather than assuming it did.
-func verifyClean(dismPath string) {
-	orphans, err := dism.ListOrphans(context.Background(), dismPath)
-	if err != nil {
-		fmt.Printf("could not verify the mount table: %v\n", err)
-		return
+// replaceFile overwrites dst with src, clearing the read-only attribute that
+// files extracted from an ISO carry.
+func replaceFile(src, dst string) error {
+	if info, err := os.Stat(dst); err == nil && info.Mode()&0o200 == 0 {
+		if err := os.Chmod(dst, 0o644); err != nil {
+			return err
+		}
 	}
-	if len(orphans) == 0 {
-		fmt.Println("mount table clean")
-		return
+	return copyFile(src, dst)
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "not found"
 	}
-	fmt.Printf("WARNING: %d mount(s) still held:\n", len(orphans))
-	for _, o := range orphans {
-		fmt.Printf("  %s (%s)\n", o.MountDir, o.Status)
+	return s
+}
+
+func keys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for _, k := range []string{"install", "boot", "media", "iso"} {
+		if m[k] {
+			out = append(out, k)
+		}
 	}
+	return out
 }
