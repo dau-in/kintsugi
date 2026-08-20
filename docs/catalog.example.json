@@ -227,6 +227,22 @@
             "boot"
           ],
           "populated": true
+        },
+        {
+          "kind": "safeos_du",
+          "apply_order": 2,
+          "kb": "KB5120248",
+          "filename": "windows10.0-kb5120248-x64_dc94be02c20ea6f2bcf1ab112e132d58bf53ab1e.cab",
+          "url": "https://catalog.s.download.windowsupdate.com/d/msdownload/update/software/crup/2026/08/windows10.0-kb5120248-x64_dc94be02c20ea6f2bcf1ab112e132d58bf53ab1e.cab",
+          "sha256": "b288c432759ec90e0f55b532e098e9c44653307bada1acfce323b5ca6b2b20fa",
+          "sha1": "dc94be02c20ea6f2bcf1ab112e132d58bf53ab1e",
+          "size_bytes": 151437390,
+          "targets": [
+            "winre"
+          ],
+          "apply_method": "dism_add_package",
+          "populated": true,
+          "note": "Windows 10 publishes one Dynamic Update per release, described as ComponentUpdate; there is no Setup DU for these editions"
         }
       ]
     },
@@ -299,6 +315,22 @@
             "boot"
           ],
           "populated": true
+        },
+        {
+          "kind": "safeos_du",
+          "apply_order": 3,
+          "kb": "KB5120247",
+          "filename": "windows10.0-kb5120247-x64_338e2a4de4e71ee4e998ecd09e8ea26945142e0e.cab",
+          "url": "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/crup/2026/08/windows10.0-kb5120247-x64_338e2a4de4e71ee4e998ecd09e8ea26945142e0e.cab",
+          "sha256": "35439299c6e0ecf9a4a6b8df749e08395a8c6a7e9f9b45c51e0476eb478305a0",
+          "sha1": "338e2a4de4e71ee4e998ecd09e8ea26945142e0e",
+          "size_bytes": 157622253,
+          "targets": [
+            "winre"
+          ],
+          "apply_method": "dism_add_package",
+          "populated": true,
+          "note": "Windows 10 publishes one Dynamic Update per release, described as ComponentUpdate; there is no Setup DU for these editions"
         }
       ]
     },
@@ -371,6 +403,22 @@
             "boot"
           ],
           "populated": true
+        },
+        {
+          "kind": "safeos_du",
+          "apply_order": 3,
+          "kb": "KB5120246",
+          "filename": "windows10.0-kb5120246-x64_fcafd7a0bc771abf568a4903ee4b3131508d5e4c.cab",
+          "url": "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/crup/2026/08/windows10.0-kb5120246-x64_fcafd7a0bc771abf568a4903ee4b3131508d5e4c.cab",
+          "sha256": "ef006df0b0f8fe138a8b03033c5a02b6edd85b3389476e1317db62f61dea8f7f",
+          "sha1": "fcafd7a0bc771abf568a4903ee4b3131508d5e4c",
+          "size_bytes": 178754482,
+          "targets": [
+            "winre"
+          ],
+          "apply_method": "dism_add_package",
+          "populated": true,
+          "note": "Windows 10 publishes one Dynamic Update per release, described as ComponentUpdate; there is no Setup DU for these editions"
         }
       ]
     },

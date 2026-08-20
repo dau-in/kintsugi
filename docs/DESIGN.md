@@ -1150,6 +1150,34 @@ now verifiable by reading a version resource rather than by trusting that a copy
 WinPE where the former is documented, so both remain implemented from documentation alone.
 And the decisive test is still outstanding: **nothing has booted this ISO.** Structure and
 versions are right; whether Windows Setup runs from it needs a VM.
+
+### Dynamic Updates differ by product family — verified 2026-08
+
+The first complete run silently skipped Dynamic Updates for LTSC 2021, because the catalog had
+none for it. Searching properly turned up two facts that are not obvious from Microsoft's
+documentation table alone:
+
+**Windows 10 no longer receives a Setup Dynamic Update.** Searching for the product across the
+whole catalog returns Setup DUs for Windows 11 only — 24H2, 25H2 and 26H1. Every Windows 10
+release gets exactly one Dynamic Update, and all of them describe themselves as
+`ComponentUpdate`, which is the Safe OS DU. So for the four Windows 10 editions there is one DU
+to apply, into `winre.wim`, and nothing to expand onto the medium.
+
+**For Windows 10, the title does not identify the package.** Windows 11 names them plainly —
+"Safe OS Dynamic Update", "Setup Dynamic Update". Windows 10 calls both simply "Dynamic Update
+for Windows 10 Version 21H2", and the only reliable discriminator is the Description field,
+`ComponentUpdate` versus `SetupUpdate`, read from the ScopedViewInline page. A generator that
+matches on titles alone will silently mis-classify Windows 10 packages.
+
+**SHA256 availability is per package, not per product family.** An earlier note here concluded
+that Windows 10 packages have no published SHA256, based on the cumulative updates. These
+Dynamic Updates do publish one. The generator must check each package rather than assume by
+edition.
+
+Also added: 1607 and 1809 receive monthly Safe OS Dynamic Updates as well (KB5120246 and
+KB5120247 for 2026-08), so LTSB 2016 and LTSC 2019 need them too. LTSB 2015 is out of support
+and its final DU, if one exists, predates October 2025; it remains unpopulated pending a
+search of the frozen catalog.
 ### Captured fixtures and what they do not cover
 
 `pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the
