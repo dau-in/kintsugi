@@ -22,29 +22,32 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dau-in/kintsugi/pkg/catalog"
 	"github.com/dau-in/kintsugi/pkg/dism"
 	"github.com/dau-in/kintsugi/pkg/iso"
 )
 
 func main() {
 	var (
-		media  = flag.String("media", "", "extracted media directory (required)")
-		lcu    = flag.String("lcu", "", "cumulative update .msu (required)")
-		work   = flag.String("work", "", "scratch directory (required)")
-		index  = flag.Int("index", 1, "install.wim index to service and keep")
-		commit = flag.Bool("commit", false, "save changes; without this every mount is discarded")
-		phases = flag.String("phases", "install,boot,media,iso", "comma-separated phases to run")
-		outISO = flag.String("out", "", "path of the ISO to build (iso phase)")
+		media       = flag.String("media", "", "extracted media directory (required)")
+		catalogPath = flag.String("catalog", "", "catalog to read (required)")
+		editionID   = flag.String("edition", "", "edition id (required)")
+		pkgDir      = flag.String("packages", "", "directory holding the downloaded packages (required)")
+		work        = flag.String("work", "", "scratch directory (required)")
+		index       = flag.Int("index", 1, "install.wim index to service and keep")
+		commit      = flag.Bool("commit", false, "save changes; without this every mount is discarded")
+		phases      = flag.String("phases", "install,boot,media,iso", "comma-separated phases to run")
+		outISO      = flag.String("out", "", "path of the ISO to build (iso phase)")
 	)
 	flag.Parse()
 
-	if *media == "" || *lcu == "" || *work == "" {
-		fmt.Fprintln(os.Stderr, "-media, -lcu and -work are all required")
+	if *media == "" || *catalogPath == "" || *editionID == "" || *pkgDir == "" || *work == "" {
+		fmt.Fprintln(os.Stderr, "-media, -catalog, -edition, -packages and -work are all required")
 		os.Exit(2)
 	}
 
 	r := &run{
-		media: *media, lcu: *lcu, work: *work,
+		media: *media, catalogPath: *catalogPath, editionID: *editionID, pkgDir: *pkgDir, work: *work,
 		index: *index, commit: *commit, outISO: *outISO,
 		phases: split(*phases),
 	}
@@ -65,10 +68,12 @@ func split(s string) map[string]bool {
 }
 
 type run struct {
-	media, lcu, work, outISO string
-	index                    int
-	commit                   bool
-	phases                   map[string]bool
+	media, catalogPath, editionID, pkgDir, work, outISO string
+	index                                               int
+	commit                                              bool
+	phases                                              map[string]bool
+
+	edition catalog.Edition
 
 	tc     iso.Toolchain
 	mounts *dism.Mounts
@@ -85,6 +90,20 @@ func (r *run) execute() error {
 		return fmt.Errorf("no dism.exe found")
 	}
 	r.tc = tc
+
+	c, err := catalog.Load(r.catalogPath)
+	if err != nil {
+		return err
+	}
+	var found bool
+	for _, e := range c.Editions {
+		if e.ID == r.editionID {
+			r.edition, found = e, true
+		}
+	}
+	if !found {
+		return fmt.Errorf("no edition %q in the catalog", r.editionID)
+	}
 
 	fmt.Printf("dism    %s\n", tc.DISMVersion)
 	fmt.Printf("oscdimg %s\n", orNone(tc.OscdimgPath))
@@ -180,8 +199,10 @@ func (r *run) serviceInstall() error {
 		return err
 	}
 
-	if err := r.do("add cumulative update to winre.wim", func() error {
-		return r.addPackage(winreMount, r.opts("winre+cu"))
+	// WinRE takes the servicing packages and then the Safe OS Dynamic Update,
+	// which is the package written specifically for the recovery environment.
+	if err := r.do("apply packages to winre.wim", func() error {
+		return r.applyPackages("winre", winreMount, false, "winre")
 	}); err != nil {
 		return err
 	}
@@ -216,13 +237,13 @@ func (r *run) serviceInstall() error {
 
 	// Microsoft applies the update twice: once early, where its servicing-stack
 	// half takes effect, and once last so it lands after any component changes.
-	if err := r.do("add cumulative update to install.wim (servicing stack pass)", func() error {
-		return r.addPackage(mainMount, r.opts("main+ssu"))
+	if err := r.do("apply packages to install.wim (servicing stack pass)", func() error {
+		return r.applyPackages("install", mainMount, true, "main+ssu")
 	}); err != nil {
 		return err
 	}
-	if err := r.do("add cumulative update to install.wim (final pass)", func() error {
-		return r.addPackage(mainMount, r.opts("main+cu"))
+	if err := r.do("apply packages to install.wim (final pass)", func() error {
+		return r.applyPackages("install", mainMount, true, "main+cu")
 	}); err != nil {
 		return err
 	}
@@ -275,8 +296,8 @@ func (r *run) serviceBoot() error {
 			return err
 		}
 
-		if err := r.do(fmt.Sprintf("add cumulative update to boot.wim index %d", idx), func() error {
-			return r.addPackage(bootMount, r.opts("boot+cu"))
+		if err := r.do(fmt.Sprintf("apply packages to boot.wim index %d", idx), func() error {
+			return r.applyPackages("boot", bootMount, true, "boot+cu")
 		}); err != nil {
 			return err
 		}
@@ -361,6 +382,27 @@ func (r *run) saveBootBinaries(bootMount string) error {
 // and hardcoding it fails silently.
 func (r *run) updateMedia() error {
 	saved := filepath.Join(r.work, "boot-binaries")
+
+	// The Setup Dynamic Update is not a DISM package at all: it is expanded over
+	// the medium's sources folder. Windows 10 no longer ships one, so this is
+	// skipped for those editions rather than being an error.
+	for _, p := range r.packagesFor("media_sources") {
+		if p.Kind != catalog.KindSetupDU {
+			continue
+		}
+		pkg := filepath.Join(r.pkgDir, p.Filename)
+		if err := r.do(fmt.Sprintf("expand %s onto the medium", p.KB), func() error {
+			cmd := exec.CommandContext(r.ctx,
+				filepath.Join(os.Getenv("SystemRoot"), "System32", "expand.exe"),
+				pkg, "-F:*", filepath.Join(r.media, "sources"))
+			out, err := cmd.CombinedOutput()
+			lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+			fmt.Printf("  %s\n", strings.TrimSpace(lines[len(lines)-1]))
+			return err
+		}); err != nil {
+			return err
+		}
+	}
 
 	return r.do("copy serviced binaries onto the medium", func() error {
 		for _, name := range []string{"setup.exe", "setuphost.exe"} {
@@ -469,7 +511,57 @@ func (r *run) opts(stage string) dism.Options {
 	}
 }
 
-// addPackage applies the update, retrying once if the image asks for the newer
+// packagesFor returns the catalog packages that target one image, in the order
+// the catalog says to apply them.
+//
+// The ordering lives in the data rather than here on purpose: a checkpoint
+// chain, a one-time servicing stack prerequisite and a plain combined update
+// are three different shapes, and all three are just a sorted list from this
+// side.
+func (r *run) packagesFor(target string) []catalog.Package {
+	var out []catalog.Package
+	for _, p := range r.edition.Packages {
+		if !p.Populated {
+			continue
+		}
+		for _, t := range p.Targets {
+			if t == target {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// applyPackages applies every package targeting an image, in catalog order.
+//
+// updatesOnly skips the Dynamic Updates, which is how the two cumulative passes
+// over the main OS and WinPE are expressed: those repeat the servicing packages
+// without repeating the Safe OS package, which is applied once.
+func (r *run) applyPackages(target, imageDir string, updatesOnly bool, stage string) error {
+	pkgs := r.packagesFor(target)
+	if len(pkgs) == 0 {
+		return fmt.Errorf("no packages target %s", target)
+	}
+
+	for _, p := range pkgs {
+		if updatesOnly && p.Kind == catalog.KindSafeOSDU {
+			continue
+		}
+		path := filepath.Join(r.pkgDir, p.Filename)
+		if _, err := os.Stat(path); err != nil {
+			return fmt.Errorf("%s (%s) not found in the package directory: %w", p.KB, p.Kind, err)
+		}
+		fmt.Printf("\n  applying %s (%s)\n", p.KB, p.Kind)
+		if err := r.addPackage(imageDir, path, r.opts(stage)); err != nil {
+			return fmt.Errorf("%s (%s): %w", p.KB, p.Kind, err)
+		}
+	}
+	return nil
+}
+
+// addPackage applies one package, retrying once if the image asks for the newer
 // servicing stack that this very package just installed.
 //
 // A combined SSU+LCU is two packages in one file. When the image's stack is
@@ -477,9 +569,9 @@ func (r *run) opts(stage string) dism.Options {
 // stops, reporting 0x800F0823 and advising a retry; the second finds what it
 // needed. One retry is the right number: a third would mean something else is
 // wrong, and looping would hide it.
-func (r *run) addPackage(imageDir string, opts dism.Options) error {
+func (r *run) addPackage(imageDir, pkgPath string, opts dism.Options) error {
 	opts.Path = r.tc.DISMPath
-	opts.Args = []string{"/Image:" + imageDir, "/Add-Package", "/PackagePath:" + r.lcu}
+	opts.Args = []string{"/Image:" + imageDir, "/Add-Package", "/PackagePath:" + pkgPath}
 
 	res, err := runTolerant(r.ctx, opts)
 	if err != nil && res.HasCode(dism.CodeNewServicingStackRequired) {

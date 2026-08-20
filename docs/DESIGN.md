@@ -1178,6 +1178,45 @@ Also added: 1607 and 1809 receive monthly Safe OS Dynamic Updates as well (KB512
 KB5120247 for 2026-08), so LTSB 2016 and LTSC 2019 need them too. LTSB 2015 is out of support
 and its final DU, if one exists, predates October 2025; it remains unpopulated pending a
 search of the frozen catalog.
+
+### Catalog-driven servicing — verified 2026-08-19
+
+The orchestrator no longer takes a single `.msu` on the command line. It reads the edition from
+the catalog and applies each package to the images that package declares as targets, in the
+order the catalog fixes. Confirmed working on a corrected LTSC 2021 run:
+
+```
+=== apply packages to winre.wim ===
+  applying KB5120249 (lcu)
+  servicing stack updated by this package; retrying
+  applying KB5120248 (safeos_du)
+```
+
+**This is where putting order in the data rather than in code finally pays.** A checkpoint
+chain (26100), a one-time servicing-stack prerequisite (17763), a monthly standalone SSU
+(14393) and a plain combined update (19044) are four different shapes, and from the
+orchestrator all four are one sorted list. No branch anywhere compares an edition name.
+
+The two cumulative passes over the main OS and WinPE are expressed as "apply the servicing
+packages again, skipping the Dynamic Updates", because repeating a Safe OS package would be
+wrong while repeating the cumulative update is the documented sequence.
+
+**Timings for the corrected run**, which now includes the Dynamic Update the first run skipped:
+
+| | First run | Corrected run |
+|---|---|---|
+| Total | 2h34m33s | **2h17m24s** |
+| install.wim, first pass | 51m33s | 46m17s |
+| install.wim, unmount with save | 34m49s | 28m31s |
+| Exported install.wim | 4.68 GB | 4.80 GB |
+| Final ISO | 5.45 GB | **5.57 GB** |
+
+The image is larger because `winre.wim` now carries the Safe OS package it should have had.
+The run was faster, which is variance on a spinning disk rather than an improvement — nothing
+was optimised between the two.
+
+`0x800F0823` fired again on all four applications. The Safe OS package itself applied first
+time, so the retry is specific to the combined SSU+LCU rather than to `Add-Package` generally.
 ### Captured fixtures and what they do not cover
 
 `pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the
