@@ -61,6 +61,10 @@ type Options struct {
 	// Client allows callers to supply timeouts or a test server. Defaults to a
 	// client with no overall timeout, since these downloads run for minutes.
 	Client *http.Client
+
+	// OnRetry is called before each retry, so a caller can surface that a
+	// download stumbled rather than leaving a long silence. It may be nil.
+	OnRetry func(filename string, attempt int, err error)
 }
 
 // Download fetches pkg into opts.Dir, verifying size and hashes as the bytes
@@ -96,8 +100,23 @@ type target struct {
 	sizeBytes int64
 }
 
-func fetch(ctx context.Context, pkg target, opts Options) (string, error) {
+// maxAttempts bounds how many times a single file is tried. Three covers the
+// transient case — a dropped connection, a mirror hiccup — without turning a
+// genuine failure into a loop that hides it.
+const maxAttempts = 3
 
+// fetch downloads one target, resuming a partial file when it can.
+//
+// Resumption matters more than it looks. These files run to gigabytes over
+// connections that are often slow and sometimes interrupted, and starting a
+// 4.7 GB download again because a VPN dropped is the difference between an
+// inconvenience and an abandoned build. The servers involved advertise
+// Accept-Ranges, so continuing is a matter of asking for the rest.
+//
+// The partial keeps a deterministic name and survives between runs, so an
+// interrupted session resumes rather than restarts. It can never be mistaken
+// for a finished download: only the fully verified file gets the real name.
+func fetch(ctx context.Context, pkg target, opts Options) (string, error) {
 	if err := os.MkdirAll(opts.Dir, 0o755); err != nil {
 		return "", fmt.Errorf("create download directory: %w", err)
 	}
@@ -107,6 +126,60 @@ func fetch(ctx context.Context, pkg target, opts Options) (string, error) {
 		name = filepath.Base(pkg.url)
 	}
 	finalPath := filepath.Join(opts.Dir, name)
+	partialPath := finalPath + ".partial"
+
+	var lastErr error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+
+		err := attemptFetch(ctx, pkg, name, partialPath, opts)
+		if err == nil {
+			// Clearing this matters: a later attempt succeeding must not be
+			// reported as the earlier one failing.
+			lastErr = nil
+			break
+		}
+		lastErr = err
+
+		// A hash mismatch is not transient. Whatever is on disk is wrong, and
+		// resuming from it would fail identically forever, so it goes.
+		if errors.Is(err, ErrHashMismatch) {
+			os.Remove(partialPath)
+			return "", err
+		}
+		// Anything else may be a dropped connection; keep the bytes and retry.
+		if attempt < maxAttempts {
+			opts.reportRetry(name, attempt, err)
+		}
+	}
+	if lastErr != nil {
+		if _, statErr := os.Stat(partialPath); statErr == nil {
+			return "", fmt.Errorf("%w (partial download kept for resuming)", lastErr)
+		}
+		return "", lastErr
+	}
+
+	if err := os.Rename(partialPath, finalPath); err != nil {
+		return "", fmt.Errorf("finalize %s: %w", name, err)
+	}
+	return finalPath, nil
+}
+
+// attemptFetch performs one attempt, continuing from whatever is already on
+// disk, and verifies the result.
+func attemptFetch(ctx context.Context, pkg target, name, partialPath string, opts Options) error {
+	var offset int64
+	if info, err := os.Stat(partialPath); err == nil {
+		offset = info.Size()
+		// A partial larger than the expected file is left over from something
+		// else; trusting it would mean verifying the wrong bytes.
+		if pkg.sizeBytes > 0 && offset >= pkg.sizeBytes {
+			os.Remove(partialPath)
+			offset = 0
+		}
+	}
 
 	client := opts.Client
 	if client == nil {
@@ -115,71 +188,95 @@ func fetch(ctx context.Context, pkg target, opts Options) (string, error) {
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pkg.url, nil)
 	if err != nil {
-		return "", fmt.Errorf("build request: %w", err)
+		return fmt.Errorf("build request: %w", err)
+	}
+	if offset > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 	}
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("fetch %s: %w", name, err)
+		return fmt.Errorf("fetch %s: %w", name, err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("fetch %s: server returned %s", name, resp.Status)
+	switch {
+	case resp.StatusCode == http.StatusPartialContent:
+		// The server honoured the range; keep appending.
+	case resp.StatusCode == http.StatusOK:
+		// The server ignored the range and is sending the whole file, so start
+		// over rather than appending a second copy onto the first.
+		offset = 0
+	default:
+		return fmt.Errorf("fetch %s: server returned %s", name, resp.Status)
 	}
 
-	tmp, err := os.CreateTemp(opts.Dir, name+".partial-*")
+	flags := os.O_CREATE | os.O_WRONLY
+	if offset > 0 {
+		flags |= os.O_APPEND
+	} else {
+		flags |= os.O_TRUNC
+	}
+	f, err := os.OpenFile(partialPath, flags, 0o644)
 	if err != nil {
-		return "", fmt.Errorf("create temporary file: %w", err)
+		return fmt.Errorf("open partial file: %w", err)
 	}
-	tmpPath := tmp.Name()
-
-	// Any failure past this point must not leave a partial file behind that a
-	// later run could mistake for a complete download.
-	cleanup := true
-	defer func() {
-		tmp.Close()
-		if cleanup {
-			os.Remove(tmpPath)
-		}
-	}()
-
-	sha1sum := sha1.New()
-	sha256sum := sha256.New()
 
 	total := pkg.sizeBytes
 	if total <= 0 {
-		total = resp.ContentLength
+		total = offset + resp.ContentLength
 	}
 
-	written, err := copyWithProgress(ctx, tmp, resp.Body,
-		io.MultiWriter(sha1sum, sha256sum),
-		Progress{Filename: name, Total: total}, opts.OnProgress)
-	if err != nil {
-		return "", fmt.Errorf("download %s: %w", name, err)
-	}
+	written, copyErr := copyWithProgress(ctx, f, resp.Body, io.Discard,
+		Progress{Filename: name, Downloaded: offset, Total: total}, opts.OnProgress)
+	closeErr := f.Close()
 
-	if err := tmp.Close(); err != nil {
-		return "", fmt.Errorf("close temporary file: %w", err)
+	if copyErr != nil {
+		return fmt.Errorf("download %s: %w", name, copyErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close partial file: %w", closeErr)
 	}
 
 	if pkg.sizeBytes > 0 && written != pkg.sizeBytes {
-		return "", fmt.Errorf("%s: got %d bytes, catalog says %d: %w",
-			name, written, pkg.sizeBytes, ErrHashMismatch)
+		return fmt.Errorf("%s: got %d bytes, catalog says %d", name, written, pkg.sizeBytes)
 	}
+
+	return verifyFile(partialPath, pkg, name)
+}
+
+// verifyFile checks the completed download against the catalog hashes.
+//
+// The file is read back rather than hashed while streaming. Hashing in flight
+// is free on a fresh download but impossible after a resume, since the earlier
+// bytes were written by a previous attempt. One implementation that is correct
+// either way beats two that diverge, and the cost is a single sequential pass
+// against re-downloading gigabytes.
+func verifyFile(path string, pkg target, name string) error {
+	sha1sum, sha256sum := sha1.New(), sha256.New()
+
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	if _, err := io.Copy(io.MultiWriter(sha1sum, sha256sum), f); err != nil {
+		return fmt.Errorf("rehash %s: %w", name, err)
+	}
+
 	if err := checkHash("SHA256", pkg.sha256, sha256sum, name); err != nil {
-		return "", err
+		return err
 	}
-	if err := checkHash("SHA1", pkg.sha1, sha1sum, name); err != nil {
-		return "", err
-	}
+	return checkHash("SHA1", pkg.sha1, sha1sum, name)
+}
 
-	if err := os.Rename(tmpPath, finalPath); err != nil {
-		return "", fmt.Errorf("finalize %s: %w", name, err)
+// reportRetry surfaces a retry through the progress callback rather than
+// printing, since nothing may write to the terminal while the TUI owns it.
+func (o Options) reportRetry(name string, attempt int, err error) {
+	if o.OnRetry != nil {
+		o.OnRetry(name, attempt, err)
 	}
-	cleanup = false
-
-	return finalPath, nil
 }
 
 // checkHash compares a computed digest against the catalog value. An empty

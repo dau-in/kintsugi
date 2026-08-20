@@ -139,6 +139,17 @@ far easier property to obtain.
    records the image's *identity* — Microsoft's own filename, exact size, hashes — and several
    places to get it. When one dies the user never notices.
 
+
+**Accepting a user-supplied image — planned.** Downloading by default, with the option to point
+at an ISO already on disk. This is not the same as the "bring your own ISO" idea rejected
+earlier: that one *replaced* downloading and destroyed the premise, while this one is an
+escape hatch for people who already have the file or whose connection makes a 5 GB download
+impractical.
+
+It also turns a convenience into a verification. A supplied image can be checked against the
+catalog's hashes and identified exactly — "this is Windows 10 Enterprise LTSC 2021, en-us,
+x64" — or reported as matching nothing known, which is itself worth telling the user before
+they spend two hours servicing it.
 **Hash corroboration is tracked explicitly.** A hash computed by whoever serves the bytes
 proves only that you received what they store; it says nothing about whether that matches
 Microsoft's release. Only an independent publisher of the same hash bridges that gap, so
@@ -1217,6 +1228,38 @@ was optimised between the two.
 
 `0x800F0823` fired again on all four applications. The Safe OS package itself applied first
 time, so the retry is specific to the combined SSU+LCU rather than to `Add-Package` generally.
+
+### Downloads resume rather than restart — DECISION
+
+A real download failed mid-stream during the LTSC 2024 fetch: `unexpected EOF`, a dropped
+connection. The downloader behaved correctly, leaving nothing partial behind, but that
+correctness had a cost — 165 MB thrown away, and on the 4.75 GB cumulative update it would have
+been far worse.
+
+**Downloads now retry up to three times and resume from what is already on disk.** The servers
+involved advertise `Accept-Ranges`, verified, so continuing is a matter of asking for the rest.
+
+Three details are load-bearing:
+
+- **The partial keeps a deterministic name and survives between runs.** An interrupted session
+  resumes rather than restarts, which matters on a connection that drops and on a machine that
+  loses power. The safety property was never "leave nothing behind" — it was "leave nothing
+  that can be mistaken for a finished download", and a distinct `.partial` suffix preserves
+  exactly that, since only the fully verified file ever gets the real name.
+- **A hash mismatch is not retried.** Whatever is on disk is wrong and resuming from it would
+  fail identically forever, so the partial is deleted and the error returned immediately. A
+  short file, by contrast, *is* retried: that is the transient case resuming exists for.
+- **A partial larger than the expected size is discarded**, since it belongs to something else
+  and resuming past the end would verify the wrong bytes.
+
+Verification reads the finished file back rather than hashing in flight. Hashing while
+streaming is free on a fresh download but impossible after a resume, because the earlier bytes
+were written by a previous attempt. One implementation that is correct either way beats two
+that can diverge, and a single sequential pass is cheap against re-downloading gigabytes.
+
+**A test caught a real bug here.** After a successful retry the function still returned the
+first attempt's error, so a recovered download would have been reported as a failure. It passed
+review and compiled; only exercising an actually-dropped connection exposed it.
 ### Captured fixtures and what they do not cover
 
 `pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the
