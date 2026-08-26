@@ -103,6 +103,21 @@ on 8.1. Reaching them requires convincing the machine it is entitled to updates 
 sold, which is circumvention and out of scope per §4 — the same call already made for Windows
 7's 2020-2023 rollups.
 
+
+**Intent for legacy is "fully current", not "the clean ceiling" — but the question may be
+technical rather than ethical.** The ESU bypass documented publicly targets a *running system*:
+registry changes so Windows Update delivers updates the machine is not entitled to. That is
+circumvention and stays out per §4.
+
+Kintsugi does something different: it injects into an offline image with DISM. Whether
+`Add-Package` performs the same entitlement check is **untested and cheap to find out** — the
+packages download publicly, so mounting a Windows 7 image and applying KB5022338 either works
+or reports "not applicable". If it works, the installed system is simply born patched and
+there is nothing to circumvent; if it does not, the clean ceiling stands as the answer.
+
+That test sits behind a larger one. Servicing a 6.1 image from a Windows 11 host is outside
+Microsoft's supported combinations, and if that fails the ESU question never arises. Establish
+the host matrix first.
 **So the rule for legacy is uniform: target the clean ceiling.** Windows 7 to January 2020,
 Windows 8.1 to January 2023. Both deliver most of the value — roughly four and six years of
 patches respectively over the original media — with no bypass, no licensing question, and no
@@ -509,6 +524,32 @@ The specific CU KB is recorded in a separate log/manifest, not in the filename.
 
 ---
 
+
+### What "MVP" means concretely, and when it ships
+
+**Built and verified end to end** as of 2026-08: the catalog with five editions across SKUs,
+architectures and languages; downloading with hash, Authenticode and resume; toolchain
+detection with version gating; the DISM driver with its parser, mount tracking and Signal
+Guard; and the full servicing sequence producing a bootable ISO.
+
+**Remaining for the MVP**, in rough order of size:
+
+1. **The TUI.** Nothing exists yet. The largest remaining piece.
+2. **`cmd/kintsugi-catalog`.** The catalog is currently hand-assembled. The scraping mechanism
+   is proven — every URL, hash and update ID in the committed catalog came out of it — but the
+   generator itself is not written.
+3. **Logging and the manifest (§19).** Designed, not implemented.
+4. **Boot validation.** Not code: the release gate from §21.
+
+**What it does for a user at MVP.** One executable. Pick an edition, SKU, architecture and
+language. The preflight reports whether it can be built — disk, ADK, DISM version, privileges —
+and names what to install when something is missing. Confirm, and about two and a half hours
+later there is an ISO and a manifest saying exactly what went into it.
+
+**Publishing stays gated on §21:** no release without the edition matrix validated by booting.
+A tool that produces ISOs nobody has booted is not publishable however well it reads. The
+README must lead with the honest framing: it takes hours, the time depends on storage and
+connection, and the payoff arrives after installation rather than during it.
 ## 13. Post-MVP roadmap (evaluate in order, not all at once)
 
 1. Expand to standard Windows 10/11 consumer (Home/Pro/Enterprise) — requires solving

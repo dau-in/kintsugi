@@ -69,11 +69,12 @@
           "sha1": "953449672073f8fb99badb4cc6d5d7849b9c83e8",
           "size_bytes": 533761740,
           "targets": [
-            "winre",
             "install",
             "boot"
           ],
-          "populated": true
+          "populated": true,
+          "apply_method": "companion",
+          "note": "Not applied directly. DISM discovers checkpoints in the folder beside the target cumulative update, and applying one on its own fails with 0x80070228. WinRE is excluded: Microsoft applies checkpoints to the main OS and WinPE only."
         },
         {
           "kind": "lcu",

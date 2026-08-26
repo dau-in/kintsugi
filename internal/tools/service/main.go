@@ -76,6 +76,8 @@ type run struct {
 
 	edition catalog.Edition
 
+	cuDir string
+
 	tc     iso.Toolchain
 	mounts *dism.Mounts
 	ctx    context.Context
@@ -142,6 +144,10 @@ func (r *run) execute() error {
 		}
 		r.verifyClean()
 	}()
+
+	if err := r.stageCUFolder(); err != nil {
+		return fmt.Errorf("staging the update folder: %w", err)
+	}
 
 	start := time.Now()
 
@@ -547,13 +553,68 @@ func (r *run) applyPackages(target, imageDir string, updatesOnly bool, stage str
 		if updatesOnly && p.Kind == catalog.KindSafeOSDU {
 			continue
 		}
+		// Companions are never applied on their own. DISM finds them in the
+		// folder beside the target cumulative update and installs them as the
+		// chain requires; applying a checkpoint directly fails with 0x80070228,
+		// since it is a UUP package rather than a normal one.
+		if p.ApplyMethod == "companion" {
+			fmt.Printf("\n  %s (%s) staged beside the update\n", p.KB, p.Kind)
+			continue
+		}
+
 		path := filepath.Join(r.pkgDir, p.Filename)
+		if p.Kind == catalog.KindLCU && r.cuDir != "" {
+			// Applied from the staging folder so DISM can see the companions.
+			path = filepath.Join(r.cuDir, p.Filename)
+		}
 		if _, err := os.Stat(path); err != nil {
-			return fmt.Errorf("%s (%s) not found in the package directory: %w", p.KB, p.Kind, err)
+			return fmt.Errorf("%s (%s) not found: %w", p.KB, p.Kind, err)
 		}
 		fmt.Printf("\n  applying %s (%s)\n", p.KB, p.Kind)
 		if err := r.addPackage(imageDir, path, r.opts(stage)); err != nil {
 			return fmt.Errorf("%s (%s): %w", p.KB, p.Kind, err)
+		}
+	}
+	return nil
+}
+
+// stageCUFolder builds the folder DISM reads the checkpoint chain from.
+//
+// Microsoft is explicit that only the target cumulative update and its
+// checkpoints may live there, so it cannot simply be the package directory,
+// which also holds the Dynamic Updates. The files are copied once and reused
+// for every image.
+func (r *run) stageCUFolder() error {
+	var lcu catalog.Package
+	var companions []catalog.Package
+	for _, p := range r.edition.Packages {
+		switch {
+		case p.ApplyMethod == "companion":
+			companions = append(companions, p)
+		case p.Kind == catalog.KindLCU:
+			lcu = p
+		}
+	}
+	if len(companions) == 0 {
+		// Nothing to chain; the package directory is used directly.
+		return nil
+	}
+	if lcu.Filename == "" {
+		return fmt.Errorf("edition declares companion packages but no cumulative update to pair them with")
+	}
+
+	r.cuDir = filepath.Join(r.work, "cu")
+	if err := os.MkdirAll(r.cuDir, 0o755); err != nil {
+		return err
+	}
+	for _, p := range append(companions, lcu) {
+		dst := filepath.Join(r.cuDir, p.Filename)
+		if info, err := os.Stat(dst); err == nil && info.Size() == p.SizeBytes {
+			continue
+		}
+		fmt.Printf("  staging %s (%.2f GB)\n", p.KB, float64(p.SizeBytes)/(1<<30))
+		if err := copyFile(filepath.Join(r.pkgDir, p.Filename), dst); err != nil {
+			return err
 		}
 	}
 	return nil
