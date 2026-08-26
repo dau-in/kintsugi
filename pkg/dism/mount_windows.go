@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -92,13 +92,7 @@ func (m *Mounts) Unmount(ctx context.Context, mountDir string, save bool, opts O
 func (m *Mounts) forget(mountDir string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	kept := m.active[:0]
-	for _, mo := range m.active {
-		if mo.mountDir != mountDir {
-			kept = append(kept, mo)
-		}
-	}
-	m.active = kept
+	m.active = slices.DeleteFunc(m.active, func(mo mount) bool { return mo.mountDir == mountDir })
 }
 
 // Active reports the mount directories still held, outermost first.
@@ -126,8 +120,8 @@ func (m *Mounts) DiscardAll(ctx context.Context, opts Options) []error {
 	m.mu.Unlock()
 
 	var errs []error
-	for i := len(pending) - 1; i >= 0; i-- {
-		if err := m.Unmount(ctx, pending[i].mountDir, false, opts); err != nil {
+	for _, p := range slices.Backward(pending) {
+		if err := m.Unmount(ctx, p.mountDir, false, opts); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -185,7 +179,7 @@ func ListOrphans(ctx context.Context, dismPath string) ([]Orphan, error) {
 		out = append(out, cur)
 	}
 
-	sort.Slice(out, func(i, j int) bool { return out[i].MountDir < out[j].MountDir })
+	slices.SortFunc(out, func(a, b Orphan) int { return strings.Compare(a.MountDir, b.MountDir) })
 	return out, nil
 }
 

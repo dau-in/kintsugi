@@ -87,6 +87,26 @@ Reasons:
   3. **DISM host support matrix.** Servicing a 6.1/6.3 image from a Windows 11 host is
      outside Microsoft's supported combinations. This is the genuine engineering blocker and
      needs its own validation before committing to it.
+
+**Every legacy release has a clean ceiling and a gated region above it.** Verified against the
+live catalog, 2026-08:
+
+| Product | Clean ceiling | Above it |
+|---|---|---|
+| Windows 7 SP1 | KB4534310, January 2020 | ESU rollups to January 2023, gated inside the package |
+| Windows 8.1 | KB5022352, January 2023 | No 8.1 ESU exists at all; later fixes ship as Server 2012 R2 packages (KB5074978 in December 2025, KB5075970 in February 2026) and reach 8.1 only by cross-applying them with registry changes |
+
+The 8.1 case is worth stating precisely because a search for "Windows 8.1" genuinely returns
+nothing after January 2023, which makes the ceiling look absolute. It is not: 8.1 and Server
+2012 R2 share the NT 6.3 codebase, so the server's ESU line keeps producing binaries that work
+on 8.1. Reaching them requires convincing the machine it is entitled to updates it was not
+sold, which is circumvention and out of scope per §4 — the same call already made for Windows
+7's 2020-2023 rollups.
+
+**So the rule for legacy is uniform: target the clean ceiling.** Windows 7 to January 2020,
+Windows 8.1 to January 2023. Both deliver most of the value — roughly four and six years of
+patches respectively over the original media — with no bypass, no licensing question, and no
+dependence on a technique that could stop working.
 - Given (2) and (3), Legacy stays **download + hash verification only** in the near term —
   but as a scoping decision, not because slipstreaming is impossible.
 - Complementary idea for Windows 7: link to **VxKex** (github.com/i486/VxKex — verify this is
@@ -855,6 +875,29 @@ Three design consequences, none optional:
 
 ---
 
+
+### Go style: track the modern idioms — DECISION
+
+The codebase is checked against the `modernize` analyzer, which encodes the Go team's own
+direction on which older patterns have been superseded:
+
+```
+go run golang.org/x/tools/gopls/internal/analysis/modernize/cmd/modernize@latest -fix ./...
+```
+
+It found eight places on first run — C-style loops that should be `for i := range n`, manual
+searches that are `slices.Contains`, a reverse iteration that is `slices.Backward`. The
+analyzer is deliberately conservative, so a few equivalents it does not flag were applied by
+hand: `slices.ContainsFunc` where the predicate is not equality, `slices.DeleteFunc` for
+filtering in place, `slices.SortFunc` over `sort.Slice`.
+
+This is run as a tool rather than added as a dependency, so it never appears in `go.mod` and
+the single-binary goal is untouched. Worth repeating whenever the Go version in `go.mod` moves,
+since the set of available replacements grows with it.
+
+The value is not tidiness. Code written to older idioms reads as though it predates the
+features it should be using, and a reviewer then has to decide each time whether the older
+form was deliberate. Keeping to what the standard library now offers removes that question.
 ## 21. Testing strategy — DECISION
 
 **Premise:** a full pipeline run takes ~40 minutes and needs real Windows. If all validation

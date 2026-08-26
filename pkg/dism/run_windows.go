@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"time"
 )
 
@@ -135,12 +136,7 @@ func Run(ctx context.Context, opts Options) (Result, error) {
 }
 
 func (o Options) tolerates(code uint32) bool {
-	for _, c := range o.Tolerate {
-		if c == code {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(o.Tolerate, code)
 }
 
 // toleratedBy reports whether every error the parser saw is tolerated, and that
@@ -151,14 +147,7 @@ func (r Result) toleratedBy(tolerate []uint32) bool {
 		return false
 	}
 	for _, e := range r.Errors {
-		found := false
-		for _, c := range tolerate {
-			if e.Code == c {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if !slices.Contains(tolerate, e.Code) {
 			return false
 		}
 	}

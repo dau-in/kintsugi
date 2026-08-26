@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,7 +60,7 @@ func main() {
 
 func split(s string) map[string]bool {
 	out := map[string]bool{}
-	for _, p := range strings.Split(s, ",") {
+	for p := range strings.SplitSeq(s, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			out[p] = true
 		}
@@ -524,11 +525,8 @@ func (r *run) packagesFor(target string) []catalog.Package {
 		if !p.Populated {
 			continue
 		}
-		for _, t := range p.Targets {
-			if t == target {
-				out = append(out, p)
-				break
-			}
+		if slices.Contains(p.Targets, target) {
+			out = append(out, p)
 		}
 	}
 	return out

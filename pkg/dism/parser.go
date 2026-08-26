@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -80,12 +81,7 @@ type Result struct {
 
 // HasCode reports whether the given error code was seen.
 func (r Result) HasCode(code uint32) bool {
-	for _, e := range r.Errors {
-		if e.Code == code {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(r.Errors, func(e Error) bool { return e.Code == code })
 }
 
 // Parser converts a DISM output stream into events.
@@ -176,7 +172,7 @@ func SplitLines(data []byte, atEOF bool) (advance int, token []byte, err error) 
 	if atEOF && len(data) == 0 {
 		return 0, nil, nil
 	}
-	for i := 0; i < len(data); i++ {
+	for i := range data {
 		if data[i] == '\n' || data[i] == '\r' {
 			return i + 1, data[:i], nil
 		}

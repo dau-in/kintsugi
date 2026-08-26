@@ -183,12 +183,12 @@ func (c *capturer) capture(name string, args ...string) {
 
 // seed writes files with incompressible content so capture does real work.
 func seed(dir string) error {
-	for i := 0; i < 24; i++ {
+	for i := range 24 {
 		sub := filepath.Join(dir, fmt.Sprintf("dir%02d", i))
 		if err := os.MkdirAll(sub, 0o755); err != nil {
 			return err
 		}
-		for j := 0; j < 8; j++ {
+		for j := range 8 {
 			buf := make([]byte, 512*1024)
 			seedValue := byte(i*8 + j)
 			for k := range buf {

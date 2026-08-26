@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -274,10 +275,10 @@ func checkHost(raw string) error {
 	if u.Scheme != "https" {
 		return fmt.Errorf("URL scheme is %q, want https", u.Scheme)
 	}
-	for _, suffix := range allowedHosts {
-		if strings.HasSuffix(u.Hostname(), suffix) {
-			return nil
-		}
+	if slices.ContainsFunc(allowedHosts, func(suffix string) bool {
+		return strings.HasSuffix(u.Hostname(), suffix)
+	}) {
+		return nil
 	}
 	return fmt.Errorf("host %q is not a Microsoft download host", u.Hostname())
 }
