@@ -1709,8 +1709,20 @@ Whether media boots with a boot manager from another branch is exactly the kind 
 amount of reading answers. Flagged for the VM run.
 
 **`0x8007007e` still has never appeared.** Two editions, six WinPE images serviced, zero
-occurrences. It remains implemented from documentation alone, and should be described that way
-rather than as tested behaviour.
+occurrences.
+
+One of the two tolerances can be explained rather than merely observed: `0x800F0806` arises
+when cleanup runs with operations pending, and pending operations come from adding optional
+components or languages. Neither run added any, so its absence is the correct outcome rather
+than luck. `0x8007007e` has no such explanation — Microsoft documents it as a known issue with
+combined cumulative updates, and it simply did not occur.
+
+**The real exposure is not the missing error but the untested handling.** Code that reacts to a
+condition which never arises has never run, and could be wrong without anyone knowing. That is
+now covered directly: `pkg/dism` drives a stand-in that prints a chosen code and exits non-zero,
+proving a tolerated failure is reported rather than swallowed, that an untolerated code stays
+fatal, and that tolerating something never turns a clean exit into a warning. Waiting for DISM
+to produce a condition it may never produce was the wrong way to gain that confidence.
 ### Captured fixtures and what they do not cover
 
 `pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the
