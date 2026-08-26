@@ -16,9 +16,15 @@ import (
 // both come from Microsoft's own servicing procedure rather than from us
 // deciding a failure looks survivable.
 const (
-	// CodeCombinedCUOnWinPE is raised when a combined cumulative update is
-	// added to WinRE or WinPE. Microsoft documents it as a known issue and
-	// their reference script ignores it.
+	// CodeCombinedCUOnWinPE is ERROR_MOD_NOT_FOUND, raised when a combined
+	// cumulative update is added to WinRE or WinPE.
+	//
+	// The name explains it: those are minimal environments, missing DLLs that
+	// the combined package tries to invoke. Nothing is actually broken, which is
+	// why Microsoft documents it as benign and their own script catches this
+	// exact code and continues. Whether it fires depends on the package, the
+	// image index and the ADK version, so its absence in a run is normal and not
+	// evidence the handling is unnecessary.
 	CodeCombinedCUOnWinPE uint32 = 0x8007007e
 
 	// CodePendingOperations is CBS_E_PENDING during main-OS cleanup, raised

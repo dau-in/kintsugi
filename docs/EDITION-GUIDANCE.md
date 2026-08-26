@@ -129,3 +129,42 @@ time or an edition switch afterwards.
 
 **Older releases have no IoT variant at all.** LTSC 2019, LTSB 2016 and LTSB 2015 ship one
 edition; ISOs labelled IoT for them differ only in the preinstalled key.
+
+---
+
+## Choosing between IoT and Non-IoT
+
+The question is not "do you have a TPM". IoT does not forbid TPM or Secure Boot, it only stops
+requiring them, so a machine that has both runs IoT perfectly well and keeps the longer support
+window. Branching on hardware would send people to the weaker option for a reason that does not
+apply.
+
+**The right question is whether anything rules IoT out**, and that list is short:
+
+- `$OEM$` folder support is needed (Windows 10 only)
+- KMS licensing is needed on a Windows 10 build older than 19044.2788
+
+Otherwise IoT, every time.
+
+**Anti-cheat deserves care here, because it is easy to answer wrongly.** Secure Boot is a
+firmware feature rather than an edition feature, and IoT supports it, so IoT is not the problem.
+What some games and anti-cheat systems drop is support for **LTSC as a whole**, without
+distinguishing variant. Someone whose priority is playing those games should be steered away
+from LTSC entirely — which the guidance above already does — not from IoT toward Non-IoT.
+
+## Getting IoT in a language other than English
+
+Both routes keep the user's language. Neither requires installing language packs afterwards.
+
+| Edition | Method | Result |
+|---|---|---|
+| Windows 11 LTSC 2024 | `PID.txt` written onto the medium | Setup installs IoT directly, in that language |
+| Windows 10 LTSC 2021 | Enter the IoT key on the Activation page after installing | Edition changes in place; language untouched |
+
+The Windows 11 route is the interesting one, because the tool builds the medium and can write
+the file. Someone asks for IoT in Spanish, the Spanish Non-IoT image is serviced, the PID is
+written, and the result installs IoT in Spanish on hardware without a TPM. That combination is
+not downloadable anywhere.
+
+`PID.txt` does not work before Windows 11 24H2, so Windows 10 uses the second route. Changing
+edition there is a text field in Settings, not a reinstall.
