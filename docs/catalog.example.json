@@ -272,7 +272,7 @@
       "skus": {
         "non-iot": {
           "support_ends": null,
-          "recommended": false
+          "recommended": true
         }
       },
       "images": [
@@ -362,7 +362,7 @@
       "skus": {
         "non-iot": {
           "support_ends": null,
-          "recommended": false
+          "recommended": true
         }
       },
       "images": [
@@ -458,7 +458,7 @@
       "skus": {
         "non-iot": {
           "support_ends": null,
-          "recommended": false
+          "recommended": true
         }
       },
       "images": [

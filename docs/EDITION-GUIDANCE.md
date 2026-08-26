@@ -210,3 +210,29 @@ Availability Channel. It receives feature updates like ordinary Windows 11 while
 the hardware bar, which makes it an option for someone who wants old hardware supported without
 LTSC's drawbacks. It is out of scope here, but it explains why that line appears to belong to
 neither column.
+
+---
+
+## When not to recommend IoT
+
+Never, in practice — but two things should be said rather than acted on.
+
+**`$OEM$` folder support is the only remaining technical reason to choose Non-IoT**, and it
+applies to Windows 10 only. The other one listed in massgrave's table, KMS licensing being
+unavailable to Windows 10 IoT before build 19044.2788, **does not survive contact with this
+tool**: an image serviced here comes out far past that threshold, so the limitation cannot
+apply to anything Kintsugi produces.
+
+**Automatic Device Encryption is off by default on IoT**, and this is worth surfacing without
+changing the recommendation. On an appliance that default is correct; on a laptop that might be
+lost, someone may want encryption enabled from first boot. BitLocker can be turned on
+afterwards either way, so this is something to know rather than something to decide between.
+
+**The one genuine reason to take Non-IoT is contractual**: an organisation licensed for
+Enterprise per seat. That is who the variant is sold to, and it is not a judgement the tool can
+make for them. Hence recommended rather than enforced — the choice stays available and stays
+theirs.
+
+**Where an edition ships only one variant** — LTSC 2019, LTSB 2016, LTSB 2015 — that variant is
+marked recommended too. A sole option flagged "not recommended" reads as a warning nobody
+intended.

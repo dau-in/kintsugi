@@ -345,9 +345,13 @@ type Image struct {
 // support window. Enterprise LTSC gets five years, IoT ten. SupportEnds is nil
 // where it has not been established yet.
 type SKU struct {
-	// Recommended marks the variant users should normally take. IoT carries a
-	// ten-year support window against five and, on Windows 11, no TPM, Secure
-	// Boot or UEFI requirement. Non-IoT is a deliberate choice, not a default.
+	// Recommended marks the variant users should normally take.
+	//
+	// IoT carries a ten-year support window against five and, on Windows 11, no
+	// TPM, Secure Boot or UEFI requirement. Non-IoT is a deliberate choice
+	// rather than a default. Where an edition ships only one variant this is
+	// true of it, since a sole option marked "not recommended" reads as a
+	// warning that was never meant.
 	Recommended bool `json:"recommended"`
 
 	SupportEnds *string `json:"support_ends"`
