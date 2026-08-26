@@ -313,6 +313,21 @@ type Image struct {
 	SHA256 string `json:"sha256"`
 	SHA1   string `json:"sha1"`
 
+	// MicrosoftFilename is Microsoft's own name for this file, when the source
+	// serves it under a different one. Archived copies are sometimes renamed,
+	// and a mismatch there is not evidence of tampering — the hash decides.
+	MicrosoftFilename string `json:"microsoft_filename,omitempty"`
+
+	// SHA256Unverified is a digest published by Microsoft that has not yet been
+	// checked against bytes actually downloaded.
+	//
+	// It is kept separate from SHA256 on purpose. Microsoft's own published
+	// digests have been wrong before, so promoting one to a verification input
+	// before confirming it against a real file risks rejecting a genuine image.
+	// The first successful download that satisfies the existing hashes is what
+	// promotes it.
+	SHA256Unverified string `json:"sha256_unverified,omitempty"`
+
 	// HashCorroborated records whether an independent party published the same
 	// hash, rather than it coming only from whoever is serving the bytes.
 	//

@@ -212,6 +212,43 @@ computed SHA1 matches the SHA1 published by files.rg-adguard.net, `2fb2897373c4f
 0943b3d564b0f0fd6d`. The other four editions currently rest on a single publisher and should
 be corroborated before release.
 
+### A machine-readable source of Microsoft's own hashes
+
+massgrave's verification page lists several places to find checksums, and one of them turns out
+to be exactly what the `hash_corroborated` field needed: **`awuctl.github.io/mvs/`** publishes a
+dump of Microsoft Visual Studio subscription download metadata as a gzipped SQLite database
+(`mvs.sqlite.gz`, about 6 MB compressed). Its `files` table carries `name`, `sha1` and `sha2`
+for Microsoft's own published images.
+
+That is a second, independent publisher that can be queried rather than scraped, which is what
+raising corroboration from one image to four took:
+
+| Edition | Before | After |
+|---|---|---|
+| LTSC 2021 en-us | corroborated (rg-adguard) | corroborated by MVS as well — three sources |
+| LTSC 2019 | single source | **corroborated**, SHA1 matches |
+| LTSB 2016 | single source | **corroborated**, SHA1 matches |
+| LTSB 2015 | single source | **corroborated**, SHA1 matches |
+
+**It also resolved a name that looked suspicious.** The LTSB 2016 image is served as
+`en_windows_10_enterprise_2016_ltsb_x64.iso`, without the `_dvd_9059483` suffix Microsoft's
+naming carries — the sort of thing that reads as a repack. Its SHA1 matches Microsoft's entry
+for `en_windows_10_enterprise_2016_ltsb_x64_dvd_9059483.iso` exactly, so the file is genuine
+and only the name was changed by whoever archived it. Recorded as `microsoft_filename` so the
+discrepancy is documented rather than rediscovered as alarming. The hash is the anchor, not
+the name — this is that principle paying out.
+
+**Six images gained a Microsoft-published SHA256 they did not have**, since archive.org computes
+only SHA1 and MD5. These are stored as `sha256_unverified` rather than as `sha256`, deliberately:
+massgrave documents that Microsoft has published *incorrect* SHA256 values — with a concrete
+example — and promoting one to a verification input before checking it against real bytes would
+mean rejecting a genuine image. The first download that satisfies the existing hashes is what
+should promote it.
+
+That caveat is worth keeping in view generally: **a hash being published by Microsoft does not
+make it right.** It is the agreement between independent publishers that carries the weight,
+which is what this field was for.
+
 **A stronger check exists and should be used.** Kintsugi opens the image anyway, so after
 extraction it can verify the Authenticode signature of `setup.exe` and `boot.wim`, and confirm
 with DISM that `install.wim` reports the build and revision the catalog claims. Forging an
