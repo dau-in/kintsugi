@@ -722,6 +722,46 @@ behaves differently, and 17763's one-time prerequisite is structurally the same 
 with explicit `apply_order`, not as version comparisons in code.
 
 
+
+### IoT versus Enterprise LTSC: mostly an edition key, not a different image
+
+Read from massgrave's LTSC documentation, and it changes several assumptions.
+
+| | Enterprise LTSC | IoT Enterprise LTSC |
+|---|---|---|
+| Support | 5 years — 2027 (2021), 2029 (2024) | 10 years — 2032 (2021), 2034 (2024) |
+| Digital licence (HWID) | Not supported | Supported |
+| **TPM / Secure Boot / UEFI / 4 GB (Win11)** | **All required** | **Not required** |
+| Reserved Storage | Enabled | Disabled |
+| Automatic Device Encryption (Win11) | Enabled | Disabled |
+| Two simultaneous RDP sessions (Win11) | No | Yes |
+| `$OEM$` folder support (Win10) | Yes | No |
+
+**The two are switchable after installation** by entering the corresponding edition key in
+Windows Settings. The difference is largely licensing, not image content, which reframes the
+whole SKU question.
+
+**IoT ISOs exist only in English**, and that turns out not to matter. A user wanting IoT in
+another language downloads the per-language Enterprise LTSC ISO and switches edition after
+installing. So the tool never needs IoT images in other languages — they do not exist and are
+not the answer. When someone asks for IoT in Spanish, the honest response is not "unavailable"
+but "take the Spanish Enterprise image; the edition is changed afterwards", which is a route
+rather than a dead end. Naming the mechanism is a pointer, not activation (§4).
+
+**Correction to the boot-path note above.** It said only the UEFI path matters for 26100
+because Windows 11 requires UEFI. That is true of Enterprise LTSC 2024 and **false of IoT
+Enterprise LTSC 2024**, which drops the TPM, Secure Boot and UEFI requirements outright. Since
+IoT is the variant most of this audience wants, **the BIOS path must be validated for 26100
+too.**
+
+**This also largely retires roadmap item 5.** Bypassing the Windows 11 requirements via
+appraiserres.dll or LabConfig was listed as a future feature; for LTSC 2024 it is unnecessary,
+because IoT Enterprise LTSC does not impose them in the first place. Recommending the right
+edition beats defeating a check.
+
+**Confirms the catalog's SKU coverage.** There is no distinct IoT edition for LTSC 2019, LTSB
+2016 or LTSB 2015 — ISOs described as IoT for those releases differ only in the preinstalled
+key. The catalog already declares IoT for 2021 and 2024 alone, which is right.
 ### An image contains editions; the user picks an edition, not an ISO
 
 The catalog currently records `sku` on the image, as though each ISO carried one edition. That
