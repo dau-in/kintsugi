@@ -118,6 +118,25 @@ there is nothing to circumvent; if it does not, the clean ceiling stands as the 
 That test sits behind a larger one. Servicing a 6.1 image from a Windows 11 host is outside
 Microsoft's supported combinations, and if that fails the ESU question never arises. Establish
 the host matrix first.
+
+**Revised, and it is a bigger obstacle than "untested".** Independent research makes the
+expected behaviour concrete, and it is coherent with how CBS works: applicability is evaluated
+when the package is added, and ESU entitlement is expressed as a prerequisite, so injecting an
+ESU rollup into a clean offline image is expected to fail with `0x800f081e`
+(`CBS_E_NOT_APPLICABLE`) rather than quietly succeed. Still cheap to confirm, but the prior
+should be "it fails", not "unknown".
+
+**The part that changes the calculation** is the practical remedy: servicing an NT 6.1 or 6.3
+image reliably means running DISM from a matching-kernel environment — a Windows 7 or 8.1 VM,
+or a WinPE built from that vintage. Not a newer host with older packages.
+
+That turns legacy support from "add catalog entries" into "orchestrate a second operating
+system to perform the servicing", which collides directly with the single-executable,
+no-dependencies goal. It is not a feature on this roadmap; it is a different product.
+
+**So legacy slipstreaming is out, not merely deferred** — unless someone later accepts that
+cost deliberately. Download and hash verification for those releases remain viable and still
+carry half the value, since they are the part users can otherwise get wrong.
 **So the rule for legacy is uniform: target the clean ceiling.** Windows 7 to January 2020,
 Windows 8.1 to January 2023. Both deliver most of the value — roughly four and six years of
 patches respectively over the original media — with no bypass, no licensing question, and no
@@ -966,6 +985,22 @@ next monthly LCU via Windows Update on the installed system**, verifying it does
 it does fail, the decision is to make `/ResetBase` conditional per build — accepting the size
 cost on 26100 — not to drop it from the pipeline entirely.
 
+
+### Both boot paths must be tested, and only a VM can do it
+
+The rebuilt ISO carries two boot entries — `etfsboot.com` for BIOS and `efisys.bin` for UEFI —
+so it must be validated on both. A modern board with CSM disabled can only exercise the UEFI
+half, and bare metal therefore cannot cover this on its own.
+
+A virtual machine can, because its firmware is independent of the host's: VirtualBox boots BIOS
+by default with an EFI toggle, and Hyper-V exposes the choice as Generation 1 versus 2. This is
+a reason to prefer a VM over spare hardware beyond convenience — it is the only way to reach
+both paths from one machine.
+
+**The BIOS path is not a legacy nicety here.** The audience for LTSB 2015 and 2016 is old
+hardware, which is frequently BIOS-only, so a broken BIOS entry would fail precisely the users
+those editions exist for, and would be invisible to anyone testing on a modern board. Windows
+11 LTSC 2024 is the exception: it requires UEFI, so only that path is meaningful for 26100.
 **Release rule:** no version ships without the Level 3 matrix complete and the result
 recorded. Snapshots before every run, no exceptions.
 
