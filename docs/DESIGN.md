@@ -721,6 +721,39 @@ behaves differently, and 17763's one-time prerequisite is structurally the same 
 26100's checkpoint. This is precisely why SSU/LCU sequencing lives in `catalog.json` as data
 with explicit `apply_order`, not as version comparisons in code.
 
+
+### An image contains editions; the user picks an edition, not an ISO
+
+The catalog currently records `sku` on the image, as though each ISO carried one edition. That
+is wrong, and the IoT media makes it obvious:
+
+| ISO | Contains |
+|---|---|
+| Windows 11 IoT Enterprise LTSC 2024 | Enterprise LTSC, IoT Enterprise LTSC, IoT Enterprise Subscription LTSC |
+| Windows 10 IoT Enterprise LTSC 2021 | Enterprise LTSC, IoT Enterprise LTSC |
+
+The same thing was already measured here without being recognised for what it was: the
+Enterprise LTSC 2021 ISO holds two indices, Enterprise LTSC and Enterprise N LTSC. That was
+treated as a quirk and worked around with a fixed `-index 1`. It is the general case.
+
+**Correct model:** an image *contains* editions, each at an index. The user chooses an edition
+and the tool resolves which ISO to fetch and which index to service. Today the index is a loose
+parameter someone has to get right, and servicing the wrong one produces an ISO carrying an
+edition nobody asked for — undetectable until installation.
+
+**This also explains the language asymmetry**, which is not a Microsoft mistake but two
+distribution channels. The IoT filename gives it away:
+`X23-81951_..._CLIENT_ENTERPRISES_OEM_x64FRE_en-us.iso` — an OEM, multi-edition, single-language
+image, built so a manufacturer picks the SKU at install time. The per-language LTSC ISOs come
+from volume licensing, one edition per disc.
+
+**Practical consequence worth stating plainly:** IoT in Spanish probably does not exist. That is
+exactly the case the "selection never guesses" rule exists for — say so, rather than quietly
+substituting English.
+
+**Blocked on data, not on design.** Which index holds which edition is not yet verified, and the
+order matters. Confirming it costs one IoT ISO download and a run of `internal/tools/inspectmedia`,
+which already reports indices and names.
 ### Servicing complexity is U-shaped, and it dictates implementation order
 
 Complexity does not increase with age — it is lowest in the middle:
