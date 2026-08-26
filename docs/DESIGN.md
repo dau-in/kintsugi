@@ -507,6 +507,66 @@ this ADK EULA gray area.
 ---
 
 
+
+### The strongest case for this tool, right now
+
+Windows 10 consumer support ended in October 2025. The support windows now look like this:
+
+| Path | Updates until |
+|---|---|
+| Windows 10 Home / Pro (GAC) | ended October 2025 |
+| Consumer ESU | October 2027 |
+| Commercial ESU | October 2028 |
+| Windows 10 Enterprise LTSC 2021 | January 2027 |
+| **Windows 10 IoT Enterprise LTSC 2021** | **January 2032** |
+
+Someone who wants to stay on Windows 10 legitimately, with security updates, for another five
+years has exactly one answer: IoT Enterprise LTSC 2021. That audience is large and it is being
+created right now by hardware that cannot run Windows 11.
+
+**And that route needs precisely what this tool builds.** The IoT ISO exists only in English, so
+the documented path is to take the Enterprise LTSC ISO in the user's language and switch edition.
+The ISO is from 2021, so it carries five years of updates to install afterwards — unless it was
+serviced first.
+
+**The in-place upgrade path adds a hard constraint.** Upgrading Home or Pro to IoT LTSC 2021
+while keeping files and apps requires an ISO of the **same language and architecture** as the
+installed system. A mismatch does not warn, it simply refuses.
+
+That argues for the selector defaulting to what the machine is already running rather than to
+en-us x64. Both are readable without guessing:
+
+```
+dism /english /online /get-intl        → Default system UI language
+Get-CimInstance Win32_OperatingSystem  → OSArchitecture
+```
+
+Pre-selecting the matching image turns a constraint the user does not know about into one they
+never encounter.
+
+### Two more files that live in `\sources\`
+
+Edition selection at install time is governed by two files on the medium, both of which this
+tool is already positioned to write:
+
+| File | Effect |
+|---|---|
+| `PID.txt` | Names an edition; Setup installs it directly |
+| `ei.cfg` with `[Channel]` / `NoKeyChannel` | Makes Setup show the edition list |
+
+**`PID.txt` takes precedence over `ei.cfg`.** And `ei.cfg` does not work with the new installer
+in Windows 11 24H2 or later, where the user would have to choose "Previous version of the
+setup" — so for 26100 the `PID.txt` route is the only one that works unattended.
+
+`ei.cfg` matters for a case worth knowing about: when the motherboard carries an OEM licence,
+Setup hides the edition list and picks by that licence instead.
+
+### `.dvp` patches do not constrain us
+
+massgrave distributes non-English LTSC 2019, LTSB 2016 and LTSB 2015 as delta patches requiring
+a third-party patcher, which would be a dependency this project will not take. It does not bind
+us: that is a hosting optimisation on their side, and archive.org carries those per-language
+ISOs directly — French for 2019 and Korean for 2016 both appear in its index.
 ### Two cases where an updated ISO is the only option
 
 The pitch for this tool has been "saves hours of Windows Update". That undersells it. Two
