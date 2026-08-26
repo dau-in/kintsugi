@@ -36,6 +36,10 @@
           "sha256": "157d8365a517c40afeb3106fdd74d0836e1025debbc343f2080e1a8687607f51",
           "sha1": "ab341c71d7c83cd5f4dd15e74a6ddda6ea303c46",
           "hash_corroborated": true,
+          "contents": [
+            { "index": 1, "edition_id": "EnterpriseS", "name": "Windows 11 Enterprise LTSC", "sku": "non-iot" },
+            { "index": 2, "edition_id": "EnterpriseSN", "name": "Windows 11 Enterprise N LTSC" }
+          ],
           "sources": [
             {
               "host": "archive.org",
@@ -49,16 +53,20 @@
           "language": "en-us",
           "filename": "en-us_windows_11_iot_enterprise_ltsc_2024_x64_dvd_f6b14814.iso",
           "size_bytes": 5144817664,
-          "sha256": null,
+          "sha256": "4f59662a96fc1da48c1b415d6c369d08af55ddd64e8f1c84e0166d9e50405d7a",
           "sha1": "d5dd0a493b6a9c92f7f2a54bb2fb2544587a15fd",
-          "hash_corroborated": false,
+          "hash_corroborated": true,
+          "contents": [
+            { "index": 1, "edition_id": "EnterpriseS", "name": "Windows 11 Enterprise LTSC", "sku": "non-iot" },
+            { "index": 2, "edition_id": "IoTEnterpriseS", "name": "Windows 11 IoT Enterprise LTSC", "sku": "iot" },
+            { "index": 3, "edition_id": "IoTEnterpriseSK", "name": "Windows 11 IoT Enterprise Subscription LTSC" }
+          ],
           "sources": [
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en-us_windows_11_iot_enterprise_ltsc_2024_x64_dvd_f6b14814/en-us_windows_11_iot_enterprise_ltsc_2024_x64_dvd_f6b14814.iso"
             }
-          ],
-          "sha256_unverified": "4f59662a96fc1da48c1b415d6c369d08af55ddd64e8f1c84e0166d9e50405d7a"
+          ]
         }
       ],
       "packages": [
@@ -161,6 +169,10 @@
           "sha256": "c90a6df8997bf49e56b9673982f3e80745058723a707aef8f22998ae6479597d",
           "sha1": "2fb2897373c4f71b06f4490943b3d564b0f0fd6d",
           "hash_corroborated": true,
+          "contents": [
+            { "index": 1, "edition_id": "EnterpriseS", "name": "Windows 10 Enterprise LTSC", "sku": "non-iot" },
+            { "index": 2, "edition_id": "EnterpriseSN", "name": "Windows 10 Enterprise N LTSC" }
+          ],
           "sources": [
             {
               "host": "archive.org",

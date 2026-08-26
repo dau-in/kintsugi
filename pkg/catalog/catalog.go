@@ -198,6 +198,22 @@ func (e Edition) validate() error {
 		if _, ok := e.SKUs[im.SKU]; !ok {
 			return fmt.Errorf("image %d references sku %q, which the edition does not declare", n, im.SKU)
 		}
+		// An image must actually contain the SKU it is published for, once
+		// somebody has looked. Catching this here turns a wrong install into a
+		// catalog that refuses to load.
+		if len(im.Contents) > 0 {
+			if _, err := im.IndexFor(im.SKU); err != nil {
+				return fmt.Errorf("image %d is published as %q but %w", n, im.SKU, err)
+			}
+		}
+		for k, c := range im.Contents {
+			if c.SKU == "" {
+				continue
+			}
+			if _, ok := e.SKUs[c.SKU]; !ok {
+				return fmt.Errorf("image %d content %d references sku %q, which the edition does not declare", n, k, c.SKU)
+			}
+		}
 		// One disc per SKU, architecture and language. A duplicate means the
 		// generator emitted the same image twice, and picking either at random
 		// would be a coin flip the user cannot see.
@@ -337,8 +353,51 @@ type Image struct {
 	// distinction is recorded rather than assumed and the UI can warn on it.
 	HashCorroborated bool `json:"hash_corroborated"`
 
+	// Contents lists the editions inside this image's install.wim, in index
+	// order.
+	//
+	// This field exists because an ISO is not one edition. Measured on the LTSC
+	// 2024 IoT media: index 1 is Enterprise LTSC, index 2 is IoT Enterprise
+	// LTSC, index 3 is IoT Enterprise Subscription LTSC. Servicing index 1
+	// there hands Non-IoT to someone who asked for IoT, and the result looks
+	// correct until its support window ends five years early.
+	//
+	// It is empty for images nobody has opened yet, which is why IndexFor
+	// refuses instead of assuming index 1. That assumption is the bug.
+	Contents []Content `json:"contents,omitempty"`
+
 	// Sources are candidate locations, tried in order.
 	Sources []Source `json:"sources"`
+}
+
+// Content is one edition inside an image's install.wim.
+type Content struct {
+	// Index is the WIM index, as DISM numbers them, starting at 1.
+	Index int `json:"index"`
+
+	// EditionID is what DISM reports as "Edition": EnterpriseS, EnterpriseSN,
+	// IoTEnterpriseS, IoTEnterpriseSK.
+	//
+	// This is the identifier to compare against, never Name. Names are prose
+	// that Microsoft varies between releases; edition IDs are what Windows
+	// itself uses, and the difference between IoTEnterpriseS and EnterpriseS is
+	// five years of support.
+	EditionID string `json:"edition_id"`
+
+	// Name is DISM's display name, kept for showing the user a row they will
+	// recognise from Windows Setup.
+	Name string `json:"name"`
+
+	// SKU is which sales channel this index satisfies, empty when the edition
+	// is present but not offered.
+	//
+	// IoT Enterprise Subscription LTSC is the case that forced this: it sits on
+	// the IoT media at index 3, it activates by subscription rather than by
+	// key, and offering it to someone who wanted plain IoT would strand them.
+	// Recording it with no SKU keeps it visible and unselectable, which is
+	// better than omitting it and having the index numbering silently disagree
+	// with the disc.
+	SKU string `json:"sku,omitempty"`
 }
 
 // SKU records what is true of a sales channel rather than of a disc: its
@@ -387,6 +446,20 @@ func (i Image) validate() error {
 		return fmt.Errorf("no sources")
 	}
 
+	seenIndex := make(map[int]bool, len(i.Contents))
+	for n, c := range i.Contents {
+		if c.Index < 1 {
+			return fmt.Errorf("content %d: index %d is not a DISM index", n, c.Index)
+		}
+		if seenIndex[c.Index] {
+			return fmt.Errorf("content %d: index %d appears twice", n, c.Index)
+		}
+		seenIndex[c.Index] = true
+		if c.EditionID == "" {
+			return fmt.Errorf("content %d: no edition_id", n)
+		}
+	}
+
 	for n, s := range i.Sources {
 		if s.URL == "" {
 			return fmt.Errorf("source %d has no URL", n)
@@ -418,6 +491,30 @@ func (e Edition) SelectImage(sku, arch, language string) (Image, bool) {
 		}
 	}
 	return Image{}, false
+}
+
+// IndexFor returns the install.wim index that carries a SKU on this image.
+//
+// It returns an error rather than a default. Downloading is indifferent to
+// which index a disc holds, but servicing is not: the LTSC 2024 IoT media
+// carries Enterprise LTSC at index 1 and IoT Enterprise LTSC at index 2, so a
+// hardcoded 1 produces a Non-IoT install for someone who chose IoT. Nothing
+// about that install looks wrong. It simply stops receiving updates in 2029
+// instead of 2034, by which time the disc is long gone.
+//
+// An image whose contents have not been inspected therefore fails here. That is
+// deliberate: an uninspected disc is a disc whose index layout is unknown, and
+// guessing is how the failure above happens.
+func (i Image) IndexFor(sku string) (int, error) {
+	if len(i.Contents) == 0 {
+		return 0, fmt.Errorf("image %q has no recorded contents: its index layout must be inspected before it can be serviced", i.Filename)
+	}
+	for _, c := range i.Contents {
+		if c.SKU == sku {
+			return c.Index, nil
+		}
+	}
+	return 0, fmt.Errorf("image %q carries no %s edition", i.Filename, sku)
 }
 
 // Languages lists the languages available for a SKU and architecture.

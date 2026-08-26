@@ -35,20 +35,24 @@ func main() {
 		editionID   = flag.String("edition", "", "edition id (required)")
 		pkgDir      = flag.String("packages", "", "directory holding the downloaded packages (required)")
 		work        = flag.String("work", "", "scratch directory (required)")
-		index       = flag.Int("index", 1, "install.wim index to service and keep")
+		sku         = flag.String("sku", "", "sku to service: iot or non-iot (required)")
+		arch        = flag.String("arch", "x64", "architecture of the medium")
+		language    = flag.String("language", "en-us", "language of the medium")
+		index       = flag.Int("index", 0, "override the install.wim index; normally the catalog decides")
 		commit      = flag.Bool("commit", false, "save changes; without this every mount is discarded")
 		phases      = flag.String("phases", "install,boot,media,iso", "comma-separated phases to run")
 		outISO      = flag.String("out", "", "path of the ISO to build (iso phase)")
 	)
 	flag.Parse()
 
-	if *media == "" || *catalogPath == "" || *editionID == "" || *pkgDir == "" || *work == "" {
-		fmt.Fprintln(os.Stderr, "-media, -catalog, -edition, -packages and -work are all required")
+	if *media == "" || *catalogPath == "" || *editionID == "" || *pkgDir == "" || *work == "" || *sku == "" {
+		fmt.Fprintln(os.Stderr, "-media, -catalog, -edition, -sku, -packages and -work are all required")
 		os.Exit(2)
 	}
 
 	r := &run{
 		media: *media, catalogPath: *catalogPath, editionID: *editionID, pkgDir: *pkgDir, work: *work,
+		sku: *sku, arch: *arch, language: *language,
 		index: *index, commit: *commit, outISO: *outISO,
 		phases: split(*phases),
 	}
@@ -70,11 +74,13 @@ func split(s string) map[string]bool {
 
 type run struct {
 	media, catalogPath, editionID, pkgDir, work, outISO string
+	sku, arch, language                                 string
 	index                                               int
 	commit                                              bool
 	phases                                              map[string]bool
 
 	edition catalog.Edition
+	image   catalog.Image
 
 	cuDir string
 
@@ -108,10 +114,34 @@ func (r *run) execute() error {
 		return fmt.Errorf("no edition %q in the catalog", r.editionID)
 	}
 
+	// The index comes from the catalog, because it is a property of the disc
+	// rather than of the request. On the LTSC 2024 IoT media index 1 is
+	// Enterprise LTSC and index 2 is IoT Enterprise LTSC, so servicing a fixed
+	// 1 would quietly build Non-IoT media for an IoT run.
+	//
+	// An explicit -index still wins, for inspecting a disc the catalog has not
+	// described yet, and says so out loud rather than passing for normal.
+	img, ok := r.edition.SelectImage(r.sku, r.arch, r.language)
+	if !ok {
+		return fmt.Errorf("no %s/%s/%s image for edition %q", r.sku, r.arch, r.language, r.editionID)
+	}
+	r.image = img
+	origin := "from the catalog"
+	if r.index != 0 {
+		origin = "overridden on the command line"
+	} else {
+		idx, err := img.IndexFor(r.sku)
+		if err != nil {
+			return err
+		}
+		r.index = idx
+	}
+
 	fmt.Printf("dism    %s\n", tc.DISMVersion)
 	fmt.Printf("oscdimg %s\n", orNone(tc.OscdimgPath))
 	fmt.Printf("media   %s\n", r.media)
-	fmt.Printf("index   %d\n", r.index)
+	fmt.Printf("sku     %s\n", r.sku)
+	fmt.Printf("index   %d, %s (%s)\n", r.index, describeIndex(img, r.index), origin)
 	fmt.Printf("commit  %v\n", r.commit)
 	fmt.Printf("phases  %s\n\n", strings.Join(keys(r.phases), ", "))
 
@@ -732,6 +762,18 @@ func replaceFile(src, dst string) error {
 		}
 	}
 	return copyFile(src, dst)
+}
+
+// describeIndex names the edition an index actually holds, so a run that is
+// about to service the wrong one is visible in the first three lines of output
+// rather than in the support window of the installed system.
+func describeIndex(img catalog.Image, index int) string {
+	for _, c := range img.Contents {
+		if c.Index == index {
+			return c.Name
+		}
+	}
+	return "unknown edition"
 }
 
 func orNone(s string) string {

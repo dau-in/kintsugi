@@ -330,3 +330,95 @@ func TestRejectsDuplicateImage(t *testing.T) {
 		t.Error("a duplicate image must be rejected")
 	}
 }
+
+// TestIoTIndexIsNotOne is the regression test for the bug this field was added
+// to prevent. The LTSC 2024 IoT disc carries Enterprise LTSC at index 1 and IoT
+// Enterprise LTSC at index 2, both measured with DISM against the real media.
+//
+// Servicing index 1 there produces a Non-IoT install that looks entirely
+// correct and loses five years of support, which is precisely the kind of
+// failure nobody notices in time.
+func TestIoTIndexIsNotOne(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var e Edition
+	for _, cand := range c.Editions {
+		if cand.ID == "win11-ltsc-2024" {
+			e = cand
+		}
+	}
+
+	img, ok := e.SelectImage("iot", "x64", "en-us")
+	if !ok {
+		t.Fatal("no iot/x64/en-us image for LTSC 2024")
+	}
+
+	got, err := img.IndexFor("iot")
+	if err != nil {
+		t.Fatalf("IndexFor(iot): %v", err)
+	}
+	if got != 2 {
+		t.Errorf("iot index = %d, want 2", got)
+	}
+
+	// The same disc also carries Non-IoT, which is why it cannot be treated as
+	// an IoT-only image.
+	if got, err := img.IndexFor("non-iot"); err != nil || got != 1 {
+		t.Errorf("non-iot index = %d, %v; want 1, nil", got, err)
+	}
+}
+
+// TestIndexForRefusesUninspectedImage pins the refusal. An image nobody has
+// opened has an unknown layout, and defaulting to index 1 is the assumption
+// that produces the wrong edition.
+func TestIndexForRefusesUninspectedImage(t *testing.T) {
+	img := Image{Filename: "unopened.iso"}
+	if _, err := img.IndexFor("iot"); err == nil {
+		t.Fatal("IndexFor must refuse an image with no recorded contents, not default to 1")
+	}
+}
+
+// TestIndexForRefusesAbsentEdition covers the other half: the LTSC 2024 IoT
+// disc has no Enterprise N LTSC on it, so neither disc is a superset of the
+// other and asking for what is not there must fail rather than fall back.
+func TestIndexForRefusesAbsentEdition(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c.Editions {
+		if e.ID != "win11-ltsc-2024" {
+			continue
+		}
+		img, ok := e.SelectImage("non-iot", "x64", "en-us")
+		if !ok {
+			t.Fatal("no non-iot image")
+		}
+		if _, err := img.IndexFor("iot"); err == nil {
+			t.Error("the Non-IoT disc carries no IoT edition; IndexFor must say so")
+		}
+	}
+}
+
+// TestContentsAgreeWithPublishedSKU guards the data rather than the code: an
+// image published for a SKU it does not contain would be a catalog that
+// contradicts itself, and the loader rejects it.
+func TestContentsAgreeWithPublishedSKU(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c.Editions {
+		for _, img := range e.Images {
+			if len(img.Contents) == 0 {
+				continue
+			}
+			if _, err := img.IndexFor(img.SKU); err != nil {
+				t.Errorf("%s: %v", img.Filename, err)
+			}
+		}
+	}
+}

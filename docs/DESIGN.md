@@ -294,6 +294,51 @@ window against Enterprise LTSC's five — 2034 versus 2029 for the 2024 release 
 SKU that supports digital-license activation, which is why a large share of the audience runs
 it. It exists for LTSC 2021 and 2024 only; 2019, 2016 and 2015 are Enterprise-only.
 
+
+#### An ISO is not one edition, and index 1 is a trap
+
+The catalog said which disc to download and the orchestrator serviced index 1 of it. Both
+halves were reasonable and the combination was wrong. Mounting all three discs on hand and
+reading `install.wim` with DISM settles it — these are **real WIM indices, not virtual editions
+selectable by key**:
+
+| Disc | `ei.cfg` | Index 1 | Index 2 | Index 3 |
+|---|---|---|---|---|
+| LTSC 2021 Non-IoT en-us | `[Channel] volume`, `[VL] 1` | `EnterpriseS` | `EnterpriseSN` | — |
+| LTSC 2024 Non-IoT en-us | `[Channel] volume`, `[VL] 1` | `EnterpriseS` | `EnterpriseSN` | — |
+| LTSC 2024 **IoT** en-us | **absent** | `EnterpriseS` | `IoTEnterpriseS` | `IoTEnterpriseSK` |
+
+**On the IoT disc, index 1 is Non-IoT.** A user who asks for IoT and gets index 1 receives
+Windows 11 Enterprise LTSC: a system that installs, activates, updates and looks correct in
+every respect, and whose support ends in 2029 instead of 2034. Nothing surfaces the mistake
+until the disc is long gone. This is the worst shape a bug can take, and it was live.
+
+So `Image.Contents` now records the measured layout and `IndexFor(sku)` resolves it.
+**It returns an error rather than defaulting**, because an image nobody has opened has an
+unknown layout and index 1 is exactly the guess that fails. Five of the eight images in the
+catalog are still uninspected; they download fine and refuse to service, which is the correct
+order of events.
+
+**Compare `EditionID`, never `Name`.** DISM reports both; the names are prose Microsoft varies
+between releases, while `EnterpriseS` / `IoTEnterpriseS` are what Windows itself uses. This is
+rule 2 again — the strategy decides, not strings.
+
+**Neither disc is a superset of the other**, which corrects an earlier assumption that the IoT
+image covered everything for en-us. It carries Enterprise LTSC and both IoT variants but **not
+Enterprise N LTSC**, which exists only on the Non-IoT disc. Both discs stay in the catalog.
+
+**`IoTEnterpriseSK` is recorded and not offered.** IoT Enterprise Subscription LTSC sits at
+index 3 and activates by subscription rather than by key, so handing it to someone who wanted
+plain IoT would strand them. It carries no SKU in the catalog: listing it keeps the index
+numbering honest against the disc, and leaving its SKU empty keeps it unselectable. Omitting it
+entirely would have been worse — the numbering would silently disagree with the media.
+
+**One open question for the boot test.** The Non-IoT discs carry an `ei.cfg` with `[Channel]
+volume` and `[VL] 1`; the IoT disc has no `ei.cfg` at all, and none of the three pins an
+`[EditionID]`. Whether Setup prompts for a product key on serviced IoT media is therefore
+untested. It is Microsoft's own disc, so presumably not — but "presumably" is what the boot
+test exists to replace, and if it does prompt, the fix is to write an `ei.cfg` when building
+the output ISO.
 **Architectures:** x64 and x86 for the Windows 10 editions; x64 only for Windows 11 LTSC 2024.
 
 **Languages:** roughly 25-30 per edition. The catalog carries one entry per
