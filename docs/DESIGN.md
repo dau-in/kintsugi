@@ -569,6 +569,43 @@ later there is an ISO and a manifest saying exactly what went into it.
 A tool that produces ISOs nobody has booted is not publishable however well it reads. The
 README must lead with the honest framing: it takes hours, the time depends on storage and
 connection, and the payoff arrives after installation rather than during it.
+
+### Legacy is out entirely, including download-only — DECISION
+
+Download-and-verify for Windows 7, 8, 8.1 and XP was considered as a consolation for the
+servicing that cannot be done, and rejected.
+
+If the tool lists Windows 7 and selecting it merely fetches a file, that is not this tool doing
+its job — it is a different, smaller tool wearing the same interface. Every edition on screen
+is a promise about what the program does, and a list where half the entries behave differently
+is worse than a short coherent one.
+
+The problem it would solve is also already solved: rg-adguard and massgrave publish verified
+listings for exactly these releases. Adding them buys nothing users cannot already get, while
+committing us to sources to monitor, hashes to corroborate and entries that keep ageing.
+
+Recorded with the reasoning so it does not get re-proposed a year from now by someone who only
+sees the gap.
+
+### Consumer 22H2 — post-MVP, and worth more than it looked
+
+Windows 10 22H2 stays roadmap item 1 rather than entering the MVP, but two facts changed its
+weight:
+
+- **Consumer ESU was extended from October 2026 to October 2027**, so it is a live target with
+  roughly a year of updates ahead rather than an edition about to freeze. Worth confirming
+  against Microsoft's lifecycle page before depending on the exact date.
+- **Its update package is already in the catalog.** KB5120249 serves 19044 and 19045 alike, so
+  the packages cost nothing extra; the work is entirely in the image.
+
+What it costs is the real multi-edition problem. 22H2's install.wim carries Home, Pro,
+Education and more in one file — a different scale from the two indices found in LTSC media,
+and precisely what roadmap item 1 describes.
+
+**One distinction to keep out of the marketing:** slipstreaming 22H2 produces an installation
+already patched to whatever was injected. It does not grant ESU entitlement. Future updates
+still require the machine to be enrolled. Kintsugi moves work forward in time; it does not
+confer licences.
 ## 13. Post-MVP roadmap (evaluate in order, not all at once)
 
 1. Expand to standard Windows 10/11 consumer (Home/Pro/Enterprise) — requires solving
