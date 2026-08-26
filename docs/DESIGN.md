@@ -260,6 +260,17 @@ That caveat is worth keeping in view generally: **a hash being published by Micr
 make it right.** It is the agreement between independent publishers that carries the weight,
 which is what this field was for.
 
+**The first promotion happened, and the mechanism worked.** LTSC 2024 non-IoT was downloaded in
+full and hashed: SHA1 `ab341c71…`, which archive.org published, and SHA256
+`157d8365…`, which came from Microsoft's MVS data — both match the bytes exactly. Two publishers
+that never saw each other's number describing the same file correctly is what corroboration was
+defined as, so the entry moved `sha256_unverified` into `sha256` and set `hash_corroborated`.
+
+Worth noting what made this cheap: the image was already on disk because it had been serviced.
+The promotion cost one minute of hashing, not a 5 GB download. Any image the project services is
+an image it can promote for free, which suggests the release checklist should hash whatever media
+a run touches rather than treating corroboration as separate work.
+
 **A stronger check exists and should be used.** Kintsugi opens the image anyway, so after
 extraction it can verify the Authenticode signature of `setup.exe` and `boot.wim`, and confirm
 with DISM that `install.wim` reports the build and revision the catalog claims. Forging an

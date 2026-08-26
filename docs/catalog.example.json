@@ -33,16 +33,15 @@
           "language": "en-us",
           "filename": "en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00.iso",
           "size_bytes": 5125844992,
-          "sha256": null,
+          "sha256": "157d8365a517c40afeb3106fdd74d0836e1025debbc343f2080e1a8687607f51",
           "sha1": "ab341c71d7c83cd5f4dd15e74a6ddda6ea303c46",
-          "hash_corroborated": false,
+          "hash_corroborated": true,
           "sources": [
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00_202509/en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00.iso"
             }
-          ],
-          "sha256_unverified": "157d8365a517c40afeb3106fdd74d0836e1025debbc343f2080e1a8687607f51"
+          ]
         },
         {
           "sku": "iot",
