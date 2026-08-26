@@ -469,6 +469,60 @@ this ADK EULA gray area.
 
 ---
 
+
+### Two cases where an updated ISO is the only option
+
+The pitch for this tool has been "saves hours of Windows Update". That undersells it. Two
+situations, both documented by massgrave, are not about time at all:
+
+**In-place repair of Windows 11 LTSC 2024 is impossible without one.** The official LTSC 2024
+ISOs are build 26100.1742 and Microsoft publishes no newer ones — not even to paying MVS
+subscribers. An installation already updated past that build cannot be repaired in place using
+the 26100.1742 media: the upgrade fails. There is no official ISO that works, at any price. A
+serviced ISO is the only route.
+
+**The public Windows 10 22H2 ISO carries a known defect.** Build 19045.2965 has a WinRE issue
+that makes Windows Update fail when installing KB5028997 on MBR/BIOS installations. An ISO
+including later updates avoids it.
+
+Both belong in the README and in the selector's detail panel, because they answer "why would I
+wait two hours for this?" better than any time calculation. The third case is the ordinary one:
+technicians reimaging machines daily, where the saving compounds.
+
+### Host requirements, which the preflight does not yet check
+
+Building an updated image has a floor on the *host* operating system, separate from the DISM
+version already validated:
+
+| Target image | Minimum host |
+|---|---|
+| Windows 10 | Windows 8.1 or newer |
+| Windows 11 | Windows 10 version 2004 or newer |
+
+Free space guidance from the same source is **40-50 GB**, against the ~25 GB estimated here.
+The larger figure is the safer one to show, since it is what someone doing this by hand
+reports needing.
+
+### Base image revisions
+
+The catalog records the revision an edition is brought *to*, but not where its image starts.
+Both are needed to tell a user what the run will actually do:
+
+| Edition | Base ISO build |
+|---|---|
+| Windows 11 LTSC 2024 | 26100.1742 |
+| Windows 10 LTSC 2021 | 19044.1288 |
+| Windows 10 LTSC 2019 | 17763.316 |
+| Windows 10 LTSB 2016 | 14393 |
+| Windows 10 LTSB 2015 | 10240 |
+
+### Corrections to earlier notes
+
+- **`.dvp` patches cover three editions, not two.** LTSC 2019 uses them as well as LTSB 2016
+  and 2015. An earlier note here said 2016 and 2015 only.
+- **.NET updates must be fetched separately for Windows 10.** Update bundles include them only
+  from Windows 11 22H2 onward, so a complete Windows 10 image needs the .NET cumulative update
+  obtained on its own — which matches the .NET packages already identified in §13.
 ## 9. Disk space handling
 
 Space peaks to account for (stages do not automatically reuse each other's space):
