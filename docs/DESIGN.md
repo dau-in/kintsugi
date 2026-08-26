@@ -762,6 +762,41 @@ edition beats defeating a check.
 **Confirms the catalog's SKU coverage.** There is no distinct IoT edition for LTSC 2019, LTSB
 2016 or LTSB 2015 — ISOs described as IoT for those releases differ only in the preinstalled
 key. The catalog already declares IoT for 2021 and 2024 alone, which is right.
+
+### The PID.txt route, and why the index model may be wrong
+
+An earlier reading of this took the "install non-IoT, then switch edition afterwards" route as
+the answer for non-English IoT. That is the *fallback*. The primary method is different and
+lands squarely in what this tool already does.
+
+**Writing `\sources\PID.txt` onto the medium makes Setup choose the edition:**
+
+```
+[PID]
+Value=<edition selection key>
+```
+
+Setup then installs IoT Enterprise LTSC directly. It works only with the new installer in
+Windows 11 24H2 and later, and the user must not pick "Previous version of the setup".
+
+**This fits the pipeline exactly.** Files are already written into `\sources\` — `setup.exe`,
+`setuphost.exe`, the expanded Setup Dynamic Update. A small text file is nothing beside that.
+What it enables does not otherwise exist: a user asks for IoT Enterprise LTSC 2024 in Spanish,
+the tool services the Spanish Enterprise image and writes the PID, and the result installs IoT,
+in Spanish, on hardware without TPM or Secure Boot. No such ISO is downloadable anywhere.
+
+**It also casts doubt on the index model recorded above.** If IoT is selected by a key, it is
+plausibly a *virtual edition* derived from Enterprise rather than a separate WIM index. That
+would explain three things at once: why the IoT ISO "contains" three editions, why switching
+between them is only a key, and why no per-language IoT images exist. So "contains" may mean
+WIM indices, virtual editions, or both, and only inspecting a real IoT ISO settles which.
+
+**Scope judgement.** Selecting which edition to deploy is a deployment operation, not
+activation: the installed system is still unlicensed and needs its own key. The mechanism is
+Microsoft's own and sits on the right side of §4. What is not yet established is the
+provenance of the specific key value — if it is a generic edition-selection key published by
+Microsoft, it is documentation; otherwise it is a different conversation. **Implement the
+mechanism, but confirm where the value comes from first.**
 ### An image contains editions; the user picks an edition, not an ISO
 
 The catalog currently records `sku` on the image, as though each ISO carried one edition. That
