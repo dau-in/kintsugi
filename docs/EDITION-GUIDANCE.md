@@ -36,9 +36,9 @@ equipment, industrial controllers, kiosks. It is not a consumer optimisation.
 
 ---
 
-## IoT Enterprise LTSC versus Enterprise LTSC
+## IoT versus Non-IoT
 
-| | Enterprise LTSC | IoT Enterprise LTSC |
+| | Non-IoT | IoT |
 |---|---|---|
 | Support window | 5 years | 10 years |
 | Windows 10 LTSC 2021 | until 2027 | until 2032 |
@@ -50,7 +50,7 @@ equipment, industrial controllers, kiosks. It is not a consumer optimisation.
 | Two simultaneous RDP sessions (Windows 11) | No | Yes |
 | `$OEM$` folder support (Windows 10) | Yes | No |
 
-**IoT is the better choice for nearly everyone this tool serves**, and doubly so on Windows 11:
+**IoT is the default, and Non-IoT is a deliberate choice.** It is the better option for nearly everyone this tool serves, and doubly so on Windows 11:
 it drops the TPM, Secure Boot and UEFI requirements outright, which is what makes LTSC 2024
 installable on hardware Windows 11 otherwise refuses.
 
@@ -87,3 +87,45 @@ The keys involved are **GVLKs** — Generic Volume License Keys, published by Mi
 **A GVLK identifies an edition; it does not license one.** Microsoft states plainly that these
 keys cannot activate a retail installation and require a KMS host. Selecting an edition to
 deploy and activating it are separate matters, and this tool does only the first (§4).
+
+---
+
+## Naming, and why IoT comes first
+
+The two variants are called **IoT** and **Non-IoT** throughout this project. Microsoft's own
+names — "Enterprise LTSC" and "IoT Enterprise LTSC" — differ by one word in the middle, which
+is exactly the kind of distinction a user skims past while choosing something they cannot
+easily change afterwards. "Non-IoT" is not Microsoft's word, and it is used anyway because it
+makes the choice visible.
+
+**The catalog marks IoT as recommended**, and the interface should present it that way rather
+than listing both as equals. The reasons are not marginal: twice the support window, no TPM,
+Secure Boot or UEFI requirement on Windows 11, and digital licence support. Non-IoT remains
+available for anyone who wants it, chosen rather than defaulted into.
+
+**Where Non-IoT is genuinely better**, and the panel should say so rather than pretending IoT
+wins on everything:
+
+- **`$OEM$` folder support** exists on Non-IoT and not on Windows 10 IoT.
+- **KMS licensing** works on Non-IoT throughout, while Windows 10 IoT only gained it after
+  build 19044.2788.
+
+Neither affects what this tool does, but both affect what a user may want to do afterwards.
+
+## For English, the IoT image is a superset
+
+The IoT ISO contains the Non-IoT edition as well — three editions on Windows 11 LTSC 2024,
+two on Windows 10 LTSC 2021. So for `en-us` there is no reason to build from the Non-IoT image:
+starting from IoT yields both, without the hardware requirements.
+
+That inverts for every other language, since IoT images are published only in English. There
+the per-language Non-IoT image is the base, and IoT is reached through `PID.txt` at install
+time or an edition switch afterwards.
+
+| Language | Base image | Gets IoT how |
+|---|---|---|
+| en-us | IoT | already inside |
+| anything else | Non-IoT, that language | `PID.txt`, or edition switch after install |
+
+**Older releases have no IoT variant at all.** LTSC 2019, LTSB 2016 and LTSB 2015 ship one
+edition; ISOs labelled IoT for them differ only in the preinstalled key.

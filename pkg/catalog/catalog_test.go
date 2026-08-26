@@ -213,8 +213,8 @@ func TestIoTSKUPresentWhereItExists(t *testing.T) {
 			if got := e.HasSKU("iot"); got != withIoT[e.ID] {
 				t.Errorf("HasSKU(iot) = %v, want %v", got, withIoT[e.ID])
 			}
-			if !e.HasSKU("enterprise") {
-				t.Error("every edition ships as Enterprise LTSC")
+			if !e.HasSKU("non-iot") {
+				t.Error("every edition ships in a Non-IoT variant")
 			}
 			if withIoT[e.ID] {
 				if _, ok := e.SelectImage("iot", "x64", "en-us"); !ok {
@@ -237,17 +237,17 @@ func TestSelectImageDoesNotGuess(t *testing.T) {
 		t.Fatal("win10-ltsc-2021 not found")
 	}
 
-	if _, ok := e.SelectImage("enterprise", "x86", "es-es"); !ok {
+	if _, ok := e.SelectImage("non-iot", "x86", "es-es"); !ok {
 		t.Error("Spanish x86 should be available for LTSC 2021")
 	}
-	if _, ok := e.SelectImage("enterprise", "x86", "ja-jp"); ok {
+	if _, ok := e.SelectImage("non-iot", "x86", "ja-jp"); ok {
 		t.Error("an unavailable language must not fall back to another")
 	}
 	if _, ok := e.SelectImage("iot", "x86", "en-us"); ok {
 		t.Error("an unavailable architecture must not fall back to another")
 	}
 
-	langs := e.Languages("enterprise", "x64")
+	langs := e.Languages("non-iot", "x64")
 	if len(langs) < 2 {
 		t.Errorf("expected several languages for enterprise/x64, got %v", langs)
 	}
@@ -268,7 +268,7 @@ func find(c *Catalog, id string) (Edition, bool) {
 // is a reason to refuse the entry.
 func TestImageRejectsUnverifiable(t *testing.T) {
 	valid := Image{
-		SKU: "enterprise", Arch: "x64", Language: "en-us",
+		SKU: "non-iot", Arch: "x64", Language: "en-us",
 		Filename: "x.iso", SizeBytes: 100, SHA1: "abc",
 		Sources: []Source{{Host: "archive.org", URL: "https://example.org/x.iso"}},
 	}
@@ -300,7 +300,7 @@ func TestImageRejectsUnverifiable(t *testing.T) {
 // hash, so pinning a host would only remove the ability to fall back.
 func TestImageHostIsNotRestricted(t *testing.T) {
 	i := Image{
-		SKU: "enterprise", Arch: "x64", Language: "en-us",
+		SKU: "non-iot", Arch: "x64", Language: "en-us",
 		Filename: "x.iso", SizeBytes: 100, SHA1: "abc",
 		Sources: []Source{{Host: "elsewhere", URL: "https://not-microsoft.example/x.iso"}},
 	}
@@ -316,13 +316,13 @@ func TestImageHostIsNotRestricted(t *testing.T) {
 // twice, which would make selection a coin flip.
 func TestRejectsDuplicateImage(t *testing.T) {
 	im := Image{
-		SKU: "enterprise", Arch: "x64", Language: "en-us",
+		SKU: "non-iot", Arch: "x64", Language: "en-us",
 		Filename: "x.iso", SizeBytes: 100, SHA1: "abc",
 		Sources: []Source{{URL: "https://example.org/x.iso"}},
 	}
 	e := Edition{
 		ID: "test", MajorVersion: 10, Build: 19044, Strategy: StrategyCombined,
-		SKUs:     map[string]SKU{"enterprise": {}},
+		SKUs:     map[string]SKU{"non-iot": {}},
 		Images:   []Image{im, im},
 		Packages: []Package{{Kind: KindLCU, ApplyOrder: 1, Targets: []string{"install"}}},
 	}

@@ -5,7 +5,7 @@
   "editions": [
     {
       "id": "win11-ltsc-2024",
-      "display_name": "Windows 11 Enterprise LTSC 2024",
+      "display_name": "Windows 11 LTSC 2024",
       "major_version": 11,
       "build": 26100,
       "patch_strategy": "combined",
@@ -17,16 +17,18 @@
         "update_id": "84d8dd32-6250-435c-8884-133c1daa4464"
       },
       "skus": {
-        "enterprise": {
-          "support_ends": "2029-10-09"
+        "non-iot": {
+          "support_ends": "2029-10-09",
+          "recommended": false
         },
         "iot": {
-          "support_ends": "2034-10-10"
+          "support_ends": "2034-10-10",
+          "recommended": true
         }
       },
       "images": [
         {
-          "sku": "enterprise",
+          "sku": "non-iot",
           "arch": "x64",
           "language": "en-us",
           "filename": "en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00.iso",
@@ -129,7 +131,7 @@
     },
     {
       "id": "win10-ltsc-2021",
-      "display_name": "Windows 10 Enterprise LTSC 2021",
+      "display_name": "Windows 10 LTSC 2021",
       "major_version": 10,
       "build": 19044,
       "patch_strategy": "combined",
@@ -141,16 +143,18 @@
         "update_id": "73800bd8-4d85-415b-b38b-601e36cc7bae"
       },
       "skus": {
-        "enterprise": {
-          "support_ends": null
+        "non-iot": {
+          "support_ends": null,
+          "recommended": false
         },
         "iot": {
-          "support_ends": null
+          "support_ends": null,
+          "recommended": true
         }
       },
       "images": [
         {
-          "sku": "enterprise",
+          "sku": "non-iot",
           "arch": "x64",
           "language": "en-us",
           "filename": "en-us_windows_10_enterprise_ltsc_2021_x64_dvd_d289cf96.iso",
@@ -183,7 +187,7 @@
           "sha256_unverified": "a0334f31ea7a3e6932b9ad7206608248f0bd40698bfb8fc65f14fc5e4976c160"
         },
         {
-          "sku": "enterprise",
+          "sku": "non-iot",
           "arch": "x64",
           "language": "es-es",
           "filename": "es-es_windows_10_enterprise_ltsc_2021_x64_dvd_51d721ea.iso",
@@ -200,7 +204,7 @@
           "sha256_unverified": "82404074b7297564f48eb2b5e61cb5bcc153ab3abe0a165a245df9a47474c1c2"
         },
         {
-          "sku": "enterprise",
+          "sku": "non-iot",
           "arch": "x86",
           "language": "es-es",
           "filename": "es-es_windows_10_enterprise_ltsc_2021_x86_dvd_243c83eb.iso",
@@ -254,7 +258,7 @@
     },
     {
       "id": "win10-ltsc-2019",
-      "display_name": "Windows 10 Enterprise LTSC 2019",
+      "display_name": "Windows 10 LTSC 2019",
       "major_version": 10,
       "build": 17763,
       "patch_strategy": "separate",
@@ -266,13 +270,14 @@
         "update_id": "e3a23284-c799-4bcf-8bc9-1640354d8e25"
       },
       "skus": {
-        "enterprise": {
-          "support_ends": null
+        "non-iot": {
+          "support_ends": null,
+          "recommended": false
         }
       },
       "images": [
         {
-          "sku": "enterprise",
+          "sku": "non-iot",
           "arch": "x64",
           "language": "en-us",
           "filename": "en_windows_10_enterprise_ltsc_2019_x64_dvd_5795bb03.iso",
@@ -343,7 +348,7 @@
     },
     {
       "id": "win10-ltsb-2016",
-      "display_name": "Windows 10 Enterprise LTSB 2016",
+      "display_name": "Windows 10 LTSB 2016",
       "major_version": 10,
       "build": 14393,
       "patch_strategy": "separate",
@@ -355,13 +360,14 @@
         "update_id": "0e38286d-03bf-43c1-83ff-3e2117c9ee92"
       },
       "skus": {
-        "enterprise": {
-          "support_ends": null
+        "non-iot": {
+          "support_ends": null,
+          "recommended": false
         }
       },
       "images": [
         {
-          "sku": "enterprise",
+          "sku": "non-iot",
           "arch": "x64",
           "language": "en-us",
           "filename": "en_windows_10_enterprise_2016_ltsb_x64.iso",
@@ -432,7 +438,7 @@
     },
     {
       "id": "win10-ltsb-2015",
-      "display_name": "Windows 10 Enterprise LTSB 2015",
+      "display_name": "Windows 10 LTSB 2015",
       "major_version": 10,
       "build": 10240,
       "patch_strategy": "separate",
@@ -450,13 +456,14 @@
         "update_id": "a9d4eba2-c458-4a07-a0c6-4690f70f2678"
       },
       "skus": {
-        "enterprise": {
-          "support_ends": null
+        "non-iot": {
+          "support_ends": null,
+          "recommended": false
         }
       },
       "images": [
         {
-          "sku": "enterprise",
+          "sku": "non-iot",
           "arch": "x64",
           "language": "en-us",
           "filename": "en_windows_10_enterprise_2015_ltsb_x64_dvd_6848446.iso",
