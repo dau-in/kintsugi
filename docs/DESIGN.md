@@ -1675,6 +1675,42 @@ that can diverge, and a single sequential pass is cheap against re-downloading g
 **A test caught a real bug here.** After a successful retry the function still returned the
 first attempt's error, so a recovered download would have been reported as a failure. It passed
 review and compiled; only exercising an actually-dropped connection exposed it.
+
+### LTSC 2024 serviced end to end — measured 2026-08-26
+
+The most complex edition completed cleanly: 2h42m31s, exit 0, a 6.88 GB ISO. Four code paths
+ran for the first time — the checkpoint chain, the Safe OS Dynamic Update, the Setup Dynamic
+Update expanded with `expand.exe`, and `setuphost.exe` extracted from `boot.wim`.
+
+**Zero errors in the entire run.** Not one `0x800F0823`, against four on LTSC 2021. The
+checkpoint is why: KB5043080 brings the servicing stack current before the cumulative update
+lands, so nothing has to be retried. It is not merely a prerequisite to satisfy — it removes
+the failure it exists to prevent.
+
+The effect on WinRE is stark: **3m22s here against 14m6s on LTSC 2021**, for the same class of
+work. A newer servicing engine with a two-year gap to close beats an older one with five.
+
+| | LTSC 2021 | LTSC 2024 |
+|---|---|---|
+| Total | 2h17m | 2h42m |
+| WinRE update | 14m6s | **3m22s** |
+| install.wim first pass | 46m17s | 46m7s |
+| Retries needed | 4 | **0** |
+| ISO growth | 4.56 → 5.57 GB (+22%) | 4.77 → 6.88 GB (**+44%**) |
+
+**The boot manager jumped branch, and this needs the boot test to settle.** The pristine ISO
+carries `bootmgr.efi` and `bootx64.efi` at 10.0.26100.1041; after servicing they are
+**10.0.28000.352** — a different build family. That is not an error on this side: the files came
+out of the serviced `boot.wim`, where Microsoft's own cumulative update placed them, and copying
+them onto the medium is the documented step. It also shows why the step exists, since leaving
+the originals would pair a 26100.1041 boot manager with a serviced environment expecting newer.
+
+Whether media boots with a boot manager from another branch is exactly the kind of question no
+amount of reading answers. Flagged for the VM run.
+
+**`0x8007007e` still has never appeared.** Two editions, six WinPE images serviced, zero
+occurrences. It remains implemented from documentation alone, and should be described that way
+rather than as tested behaviour.
 ### Captured fixtures and what they do not cover
 
 `pkg/dism/testdata` holds real DISM output captured by `internal/tools/dismcapture`, with the
