@@ -312,8 +312,9 @@ func checkHost(raw string) error {
 // Sources is a list: an item can be taken down, and the image should not be tied
 // to any single host.
 type Image struct {
-	// SKU is "enterprise" or "iot". IoT carries a ten-year support window
-	// against five, which is why many users prefer it.
+	// SKU is "non-iot" or "iot", the names this project uses to keep the two
+	// apart. IoT carries a ten-year support window against five, which is why
+	// it is the one to recommend wherever it exists.
 	SKU      string `json:"sku"`
 	Arch     string `json:"arch"`
 	Language string `json:"language"`

@@ -21,7 +21,7 @@ func main() {
 	var (
 		catalogPath = flag.String("catalog", filepath.Join("docs", "catalog.example.json"), "catalog to read")
 		edition     = flag.String("edition", "win10-ltsc-2021", "edition id")
-		sku         = flag.String("sku", "enterprise", "sku: enterprise or iot")
+		sku         = flag.String("sku", "iot", "sku: iot or non-iot")
 		arch        = flag.String("arch", "x64", "architecture")
 		language    = flag.String("language", "en-us", "language")
 		outDir      = flag.String("out", "", "directory to download into (required)")
