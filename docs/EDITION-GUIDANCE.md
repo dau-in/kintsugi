@@ -44,7 +44,7 @@ equipment, industrial controllers, kiosks. It is not a consumer optimisation.
 | Windows 10 LTSC 2021 | until 2027 | until 2032 |
 | Windows 11 LTSC 2024 | until 2029 | until 2034 |
 | Digital licence (HWID) | No | Yes |
-| TPM / Secure Boot / UEFI / 4 GB (Windows 11) | Required | **Not required** |
+| TPM / Secure Boot / UEFI / 4 GB (Windows 11) | Required | **Not required — see below** |
 | Reserved Storage | Enabled | Disabled |
 | Automatic Device Encryption (Windows 11) | Enabled | Disabled |
 | Two simultaneous RDP sessions (Windows 11) | No | Yes |
@@ -168,3 +168,45 @@ not downloadable anywhere.
 
 `PID.txt` does not work before Windows 11 24H2, so Windows 10 uses the second route. Changing
 edition there is a text field in Settings, not a reinstall.
+
+---
+
+## What "not required" means, precisely
+
+Microsoft publishes two tiers of minimum requirements for Windows IoT Enterprise: *preferred*,
+which matches consumer Windows, and *optional*, intended for appliance-like devices. The
+optional tier for **Windows 11 IoT Enterprise LTSC** is the operative one:
+
+| Component | Preferred | Optional |
+|---|---|---|
+| Processor | 1 GHz, 2 cores | 1 GHz, 2 cores |
+| Memory | 4 GB | **2 GB** |
+| Storage | 64 GB, SSD | **16 GB; HDD, eMMC, SD or USB** |
+| System firmware | UEFI | **BIOS** |
+| TPM | 2.0 | **Optional** |
+| Secure Boot | Enabled | **Optional** |
+| DirectX | 12 | 10 or none |
+
+Two things follow that a summary table elsewhere does not make obvious.
+
+**BIOS is listed as acceptable firmware.** Windows 11 IoT Enterprise LTSC is not merely
+installable without a TPM — it is specified to run on legacy BIOS. That is Microsoft's own
+requirement document, not a workaround. It also means the BIOS boot path of a rebuilt ISO
+matters for LTSC 2024 and not only for the Windows 10 editions, which an earlier note here got
+wrong by reasoning from Non-IoT.
+
+**The processor minimum is 1 GHz and two cores**, not a generation cut-off. There is a separate
+supported-processor list referenced by footnote, but the stated minimum does not resemble the
+consumer Windows 11 CPU restriction at all.
+
+**And note where the requirement is enforced.** These are limits Windows Setup checks and
+refuses to install against. Nothing here says IoT cannot *use* a TPM or Secure Boot: a machine
+that has them runs IoT with them enabled, which is why hardware should never be the thing that
+steers someone toward Non-IoT.
+
+**The stray line in massgrave's table** — "also not required by IoT Enterprise 24H2 (Non-LTSC)"
+— refers to a third product that is not in either column: the IoT variant of the General
+Availability Channel. It receives feature updates like ordinary Windows 11 while also relaxing
+the hardware bar, which makes it an option for someone who wants old hardware supported without
+LTSC's drawbacks. It is out of scope here, but it explains why that line appears to belong to
+neither column.
