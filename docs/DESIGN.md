@@ -1,5 +1,16 @@
 # Kintsugi — Design Document
 
+
+**A stale binary refuses a newer catalog, and that is correct.** `DisallowUnknownFields` means
+a tool built before a field existed rejects the catalog outright rather than ignoring what it
+does not understand. This surfaced as `fetchimage` failing with `unknown field "recommended"`
+immediately after that field was added — confusing for a moment, since the error names the
+catalog while the fault is the binary.
+
+Loosening the parser to skip unknown fields would trade a loud failure for a silent one: a tool
+that ignores `recommended` would quietly stop honouring a preference the catalog expresses, and
+nobody would find out. Rebuilding is the correct response, and it belongs in the release
+checklist rather than in the parser.
 > TUI tool to download genuine Windows ISOs (LTSC/LTSB first) and slipstream the latest
 > updates before installing, eliminating hours of post-install Windows Update.
 
