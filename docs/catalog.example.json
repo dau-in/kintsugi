@@ -133,6 +133,22 @@
           "apply_method": "expand_exe",
           "month_mismatch": "2026-07 Setup DU paired with 2026-08 LCU; no 2026-08 Setup DU published",
           "populated": true
+        },
+        {
+          "kind": "dotnet",
+          "apply_order": 5,
+          "kb": "KB5120710",
+          "filename": "windows11.0-kb5120710-x64-ndp481_7f3b344bcc1a63b22088d5ef0a3b942028d3c5ae.msu",
+          "url": "https://catalog.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/b3f18556-b530-470b-bb18-f84ba6a06b23/public/windows11.0-kb5120710-x64-ndp481_7f3b344bcc1a63b22088d5ef0a3b942028d3c5ae.msu",
+          "sha256": "154e6d4c4e9f5d0ece12285d1d27705a74983a56fc911df4d3b0976752a500db",
+          "sha1": "7f3b344bcc1a63b22088d5ef0a3b942028d3c5ae",
+          "size_bytes": 79014840,
+          "targets": [
+            "install"
+          ],
+          "populated": true,
+          "update_id": "f65108fc-7aee-48ec-b11c-eadc63c74275",
+          "note": "Covers .NET Framework 3.5 and 4.8.1. install.wim only: WinPE and WinRE carry no .NET Framework. Applied in the final pass so it lands after the cumulative update, never beside it."
         }
       ]
     },

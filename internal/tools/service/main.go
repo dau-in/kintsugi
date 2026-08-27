@@ -239,7 +239,7 @@ func (r *run) serviceInstall() error {
 	// WinRE takes the servicing packages and then the Safe OS Dynamic Update,
 	// which is the package written specifically for the recovery environment.
 	if err := r.do("apply packages to winre.wim", func() error {
-		return r.applyPackages("winre", winreMount, false, "winre")
+		return r.applyPackages("winre", winreMount, passFull, "winre")
 	}); err != nil {
 		return err
 	}
@@ -275,12 +275,12 @@ func (r *run) serviceInstall() error {
 	// Microsoft applies the update twice: once early, where its servicing-stack
 	// half takes effect, and once last so it lands after any component changes.
 	if err := r.do("apply packages to install.wim (servicing stack pass)", func() error {
-		return r.applyPackages("install", mainMount, true, "main+ssu")
+		return r.applyPackages("install", mainMount, passServicing, "main+ssu")
 	}); err != nil {
 		return err
 	}
 	if err := r.do("apply packages to install.wim (final pass)", func() error {
-		return r.applyPackages("install", mainMount, true, "main+cu")
+		return r.applyPackages("install", mainMount, passFinal, "main+cu")
 	}); err != nil {
 		return err
 	}
@@ -334,7 +334,7 @@ func (r *run) serviceBoot() error {
 		}
 
 		if err := r.do(fmt.Sprintf("apply packages to boot.wim index %d", idx), func() error {
-			return r.applyPackages("boot", bootMount, true, "boot+cu")
+			return r.applyPackages("boot", bootMount, passFinal, "boot+cu")
 		}); err != nil {
 			return err
 		}
@@ -568,19 +568,47 @@ func (r *run) packagesFor(target string) []catalog.Package {
 	return out
 }
 
+// pass names one traversal of the package list over an image. The main OS is
+// traversed twice and the distinction between those two is what decides where
+// a package lands, so it is named rather than passed as a bare bool.
+type pass int
+
+const (
+	// passFull applies everything targeting the image. WinRE is serviced in
+	// one go, so it gets this.
+	passFull pass = iota
+
+	// passServicing is the first of the two passes over the main OS: only the
+	// packages worth repeating, so a combined SSU+LCU can install its
+	// servicing-stack half and then use it.
+	passServicing
+
+	// passFinal is the second pass, and the only one that carries packages
+	// which must land after the cumulative update rather than beside it.
+	passFinal
+)
+
+// includes reports whether a kind participates in this pass. Dynamic Updates
+// are applied once by definition and never repeat.
+func (p pass) includes(k catalog.PackageKind) bool {
+	if k == catalog.KindSafeOSDU {
+		return p == passFull
+	}
+	if p == passServicing {
+		return k.AppliesInSSUPass()
+	}
+	return true
+}
+
 // applyPackages applies every package targeting an image, in catalog order.
-//
-// updatesOnly skips the Dynamic Updates, which is how the two cumulative passes
-// over the main OS and WinPE are expressed: those repeat the servicing packages
-// without repeating the Safe OS package, which is applied once.
-func (r *run) applyPackages(target, imageDir string, updatesOnly bool, stage string) error {
+func (r *run) applyPackages(target, imageDir string, ps pass, stage string) error {
 	pkgs := r.packagesFor(target)
 	if len(pkgs) == 0 {
 		return fmt.Errorf("no packages target %s", target)
 	}
 
 	for _, p := range pkgs {
-		if updatesOnly && p.Kind == catalog.KindSafeOSDU {
+		if !ps.includes(p.Kind) {
 			continue
 		}
 		// Companions are never applied on their own. DISM finds them in the

@@ -422,3 +422,66 @@ func TestContentsAgreeWithPublishedSKU(t *testing.T) {
 		}
 	}
 }
+
+// TestDotNetFollowsLCU pins the last third of rule 1. A .NET update applied
+// before the cumulative update it depends on is the ordering mistake the rule
+// exists to prevent, and it would only surface as a broken image hours later.
+func TestDotNetFollowsLCU(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c.Editions {
+		var lcu, dotnet int
+		for _, p := range e.Packages {
+			switch p.Kind {
+			case KindLCU:
+				lcu = p.ApplyOrder
+			case KindDotNet:
+				dotnet = p.ApplyOrder
+			}
+		}
+		if dotnet == 0 {
+			continue
+		}
+		if lcu == 0 {
+			t.Errorf("%s: carries a .NET update but no cumulative update", e.ID)
+			continue
+		}
+		if dotnet < lcu {
+			t.Errorf("%s: .NET at order %d precedes the LCU at %d", e.ID, dotnet, lcu)
+		}
+	}
+}
+
+// TestDotNetTargetsInstallOnly guards the other half. WinPE and WinRE carry no
+// .NET Framework, so targeting them asks DISM to patch a component that is not
+// in the image.
+func TestDotNetTargetsInstallOnly(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c.Editions {
+		for _, p := range e.Packages {
+			if p.Kind != KindDotNet {
+				continue
+			}
+			if len(p.Targets) != 1 || p.Targets[0] != "install" {
+				t.Errorf("%s: .NET targets %v, want [install] only", e.ID, p.Targets)
+			}
+		}
+	}
+}
+
+// TestDotNetSkipsTheServicingPass documents why the two main-OS passes are not
+// interchangeable: repeating .NET in the first one would apply it before the
+// cumulative update completes.
+func TestDotNetSkipsTheServicingPass(t *testing.T) {
+	if KindDotNet.AppliesInSSUPass() {
+		t.Error("the .NET update must not repeat in the servicing-stack pass")
+	}
+	if !KindLCU.AppliesInSSUPass() {
+		t.Error("the cumulative update is exactly what the servicing-stack pass repeats")
+	}
+}

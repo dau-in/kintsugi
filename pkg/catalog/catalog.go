@@ -47,7 +47,26 @@ const (
 	KindCheckpointLCU PackageKind = "checkpoint_lcu"
 	KindSafeOSDU      PackageKind = "safeos_du"
 	KindSetupDU       PackageKind = "setup_du"
+
+	// KindDotNet is the monthly .NET Framework cumulative update.
+	//
+	// It applies to install.wim only: WinPE and WinRE carry no .NET Framework,
+	// so targeting them asks DISM to patch a component that is not there. And
+	// it applies after the cumulative update rather than beside it, which is
+	// the last third of rule 1's SSU -> LCU -> .NET.
+	KindDotNet PackageKind = "dotnet"
 )
+
+// AppliesInSSUPass reports whether a package belongs in the first of the two
+// passes over the main OS.
+//
+// The two passes exist to let a combined SSU+LCU install its servicing-stack
+// half and then use it. Only the servicing packages need repeating; a .NET
+// update has nothing to gain from running before the cumulative update it
+// depends on, and Dynamic Updates are applied once by definition.
+func (k PackageKind) AppliesInSSUPass() bool {
+	return k != KindSafeOSDU && k != KindDotNet
+}
 
 // Catalog is the top-level document.
 type Catalog struct {
@@ -114,6 +133,12 @@ type Package struct {
 
 	SkipIfPresent bool `json:"skip_if_present,omitempty"`
 	Populated     bool `json:"populated"`
+
+	// UpdateID is the Update Catalog's own identifier for the row this package
+	// came from. It is what DownloadDialog.aspx is queried with, so keeping it
+	// makes a package re-resolvable without searching by KB and guessing which
+	// architecture row was meant.
+	UpdateID string `json:"update_id,omitempty"`
 
 	// MonthMismatch records why a package is paired with an LCU from a
 	// different month. Dynamic Updates are not published on the same cadence
@@ -244,7 +269,7 @@ func (e Edition) validate() error {
 
 func (p Package) validate() error {
 	switch p.Kind {
-	case KindSSU, KindLCU, KindCheckpointLCU, KindSafeOSDU, KindSetupDU:
+	case KindSSU, KindLCU, KindCheckpointLCU, KindSafeOSDU, KindSetupDU, KindDotNet:
 	default:
 		return fmt.Errorf("unknown kind %q", p.Kind)
 	}
