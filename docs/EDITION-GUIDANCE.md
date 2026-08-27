@@ -112,11 +112,24 @@ wins on everything:
 
 Neither affects what this tool does, but both affect what a user may want to do afterwards.
 
-## For English, the IoT image is a superset
+## For English, the IoT image covers almost everything
 
-The IoT ISO contains the Non-IoT edition as well — three editions on Windows 11 LTSC 2024,
-two on Windows 10 LTSC 2021. So for `en-us` there is no reason to build from the Non-IoT image:
-starting from IoT yields both, without the hardware requirements.
+The IoT ISO contains the Non-IoT edition as well, so for `en-us` it is the image to start from
+in nearly every case. Measured with DISM against the real discs rather than assumed:
+
+| LTSC 2024 disc | Index 1 | Index 2 | Index 3 |
+|---|---|---|---|
+| Non-IoT | Enterprise LTSC (`EnterpriseS`) | Enterprise **N** LTSC (`EnterpriseSN`) | — |
+| IoT | Enterprise LTSC (`EnterpriseS`) | IoT Enterprise LTSC (`IoTEnterpriseS`) | IoT Enterprise Subscription LTSC (`IoTEnterpriseSK`) |
+
+**"Almost" matters: the IoT disc has no N edition.** N editions ship without Windows Media
+Player and related media features, and exist because the European Commission required them.
+Someone who needs N can only get it from the Non-IoT disc, so both stay in the catalog and
+neither is a superset of the other.
+
+Note also that **index 1 on the IoT disc is Non-IoT**. Servicing it would hand someone
+Enterprise LTSC when they asked for IoT — an install that looks correct in every respect and
+loses five years of support. The catalog records each disc's layout for exactly this reason.
 
 That inverts for every other language, since IoT images are published only in English. There
 the per-language Non-IoT image is the base, and IoT is reached through `PID.txt` at install
@@ -141,10 +154,46 @@ apply.
 
 **The right question is whether anything rules IoT out**, and that list is short:
 
-- `$OEM$` folder support is needed (Windows 10 only)
+- The N edition is needed, which only the Non-IoT disc carries
+- `$OEM$` folder support is needed (Windows 10 only — see below)
 - KMS licensing is needed on a Windows 10 build older than 19044.2788
 
 Otherwise IoT, every time.
+
+### Choosing Non-IoT does not survive HWID activation
+
+Worth saying plainly, because it surprises people: **the digital licence does not exist for
+Enterprise LTSC.** Activating by HWID therefore installs the IoT LTSC key first, which changes
+the edition, and only then activates. massgrave documents this directly — "the IoTEnterpriseS
+(LTSC) 2024 key will be used to activate the unsupported EnterpriseS (LTSC) 2024 edition".
+
+So someone who selects Non-IoT and activates by HWID ends up on IoT regardless. That is not a
+reason to remove the choice: KMS activates Enterprise LTSC directly, TSforge activates whatever
+edition is present without converting anything, and a genuine volume licence is unaffected.
+Non-IoT is meaningful for all of those, and for the N edition.
+
+It is a reason to **say so at the point of choosing**, so nobody discovers it afterwards and
+concludes the tool did something behind their back. The tool should never ask how someone
+intends to activate; that is their business. It should only make sure the consequence is not a
+surprise.
+
+### The `$OEM$` exception, and why it inverts the recommendation
+
+`$OEM$` is a folder placed at `\sources\$OEM$` on the media whose contents are copied to the
+installed system, driving `setupcomplete.cmd` — the usual route for pre-activation and for any
+post-install automation.
+
+Windows disables `setupcomplete.cmd` when the edition's default key comes from the OEM channel,
+excepting Enterprise editions. **Windows 10 IoT Enterprise LTSC was left out of that exception
+list**, so it cannot run `setupcomplete.cmd` at all, while plain Enterprise LTSC can. Windows 11
+IoT LTSC is unaffected; Microsoft fixed it there.
+
+massgrave's own workaround is the part that inverts our default: **start from the Non-IoT
+Windows 10 Enterprise LTSC disc**, because HWID activation will install the IoT key and change
+the edition anyway. The user ends up on IoT LTSC *and* keeps `$OEM$` support.
+
+This is the one documented case where the Non-IoT image is the better base for someone who
+wants IoT, and it applies to LTSC 2021 only.
 
 **Anti-cheat deserves care here, because it is easy to answer wrongly.** Secure Boot is a
 firmware feature rather than an edition feature, and IoT supports it, so IoT is not the problem.

@@ -850,6 +850,76 @@ confer licences.
    translation comes last.**
 
 
+
+
+### .NET, Defender and MSRT — what the three leftover updates actually are
+
+A booted serviced image reported exactly three pending updates, which is a precise measurement
+of what slipstreaming does not yet cover. They are three different situations, not one gap.
+
+**.NET Framework (KB5120710) — integrated.** A normal DISM package. It targets `install.wim`
+only: WinPE and WinRE carry no .NET Framework, so pointing it at them asks DISM to patch a
+component that is not in the image. It applies after the cumulative update, which is the last
+third of rule 1 and the reason the two main-OS passes had to be named rather than distinguished
+by a bool.
+
+**MSRT (KB890830) — not integrable, and not a gap.** The Malicious Software Removal Tool is a
+standalone executable that runs once, reports, and exits. It installs nothing persistent, and
+Windows Update offers it every month on every installation regardless of what the media
+contained. Slipstreaming it is not merely unsupported, it is meaningless. **This one needs
+saying in the UI**, because a user who sees it after installing an "up to date" ISO will
+reasonably conclude something failed.
+
+**Defender platform (KB5007651) — deferred, and not for technical reasons.** Microsoft does
+publish a package for this, the *Defender Update for Windows Installation Images*, distributed
+as a CAB through the Update Catalog and applied with `Add-WindowsPackage`. It is deferred
+because the signatures it carries go stale within hours: every catalog refresh would need a new
+package, and the ISO would still be out of date by the time anyone installed it. The platform
+half updates monthly and is the part with any shelf life. Revisit if Defender ever becomes the
+last thing standing between a fresh install and a clean Windows Update.
+
+**A trap adjacent to .NET, recorded before it costs a run.** Enabling **NetFX3** — the .NET 3.5
+optional feature, which is a different thing from the monthly .NET update — invalidates the
+cumulative update already applied to `install.wim`. The osbuilder documentation is blunt about
+the consequence: "if you do not reapply the CU to the Install.wim after enabling NetFX3, your
+computer will show that the Cumulative Update is needed... this defeats the whole point of
+updating the Install.wim". If enabling .NET 3.5 is ever offered, the cumulative update must be
+reapplied afterwards.
+### Slipstreaming removes two activation methods, and that must be said up front
+
+Bringing an image to current is the whole point of the tool, and it has a consequence nobody
+would predict. Two activation methods work on the stock media and stop working once the image
+is serviced, because both were tied to behaviour Microsoft removed in a specific build:
+
+| Method | Stops at | Stock 26100 | After servicing (26100.9168) |
+|---|---|---|---|
+| KMS38 | build 26100.7019 | works | gone — removed from MAS entirely |
+| TSforge **ZeroCID** (offline) | build 26100.4188 | works | falls back to StaticCID, which needs internet |
+
+TSforge is the one that matters. KMS38 is rarely chosen, but ZeroCID is the *offline* path, and
+someone who builds a fully updated ISO is disproportionately likely to be installing on a
+machine with no network — which is precisely when losing the offline method hurts.
+
+**The honest framing, and the one to use in the UI: nothing is taken away that would have
+survived. ** A stock image loses both on its first cumulative update. Servicing only makes it
+happen before the install rather than after. But this is exactly the sort of thing a user
+discovers later and reasonably reads as "the tool broke my activation", so it belongs in the
+preflight rather than in a changelog nobody opens.
+
+HWID is unaffected and remains the common path. It needs internet either way.
+
+### `ei.cfg` governs the edition picker — corroborated
+
+Measured earlier: none of the three discs on hand pins an `[EditionID]`, the two Non-IoT discs
+carry `[Channel] volume` and `[VL] 1`, and the IoT disc has no `ei.cfg` at all. massgrave
+documents the mechanism from the other direction, describing Windows 7 media whose ISOs contain
+every edition while the selector stays hidden: "to choose a specific edition, you must delete or
+edit the `sources\ei.cfg` file".
+
+That confirms the reading. `ei.cfg` restricts what Setup offers; absent or without an
+`[EditionID]`, the picker appears. The IoT disc has nothing to restrict, which is why it ships
+without the file. Whether a serviced single-index IoT image still needs one written is a
+question for the boot test, and it is now the only part of this still open.
 ### The setup reboot, and what an answer file can and cannot remove
 
 Raised while looking at a booted ISO: why does Windows Setup reboot and then ask again for a
