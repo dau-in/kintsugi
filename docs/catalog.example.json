@@ -167,11 +167,11 @@
       },
       "skus": {
         "non-iot": {
-          "support_ends": null,
+          "support_ends": "2027-01-12",
           "recommended": false
         },
         "iot": {
-          "support_ends": null,
+          "support_ends": "2032-01-13",
           "recommended": true
         }
       },
@@ -291,14 +291,14 @@
       "patch_strategy": "separate",
       "min_dism_build": 17763,
       "servicing": {
-        "revision": null,
+        "revision": 9121,
         "kb": "KB5120238",
         "released": "2026-08-11",
         "update_id": "e3a23284-c799-4bcf-8bc9-1640354d8e25"
       },
       "skus": {
         "non-iot": {
-          "support_ends": null,
+          "support_ends": "2029-01-09",
           "recommended": true
         }
       },
@@ -381,14 +381,14 @@
       "patch_strategy": "separate",
       "min_dism_build": 14393,
       "servicing": {
-        "revision": null,
+        "revision": 9418,
         "kb": "KB5120418",
         "released": "2026-08-11",
         "update_id": "0e38286d-03bf-43c1-83ff-3e2117c9ee92"
       },
       "skus": {
         "non-iot": {
-          "support_ends": null,
+          "support_ends": "2026-10-13",
           "recommended": true
         }
       },

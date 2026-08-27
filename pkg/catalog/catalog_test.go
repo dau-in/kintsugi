@@ -3,6 +3,7 @@ package catalog
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // examplePath is the catalog committed in docs/. Testing against the real file
@@ -483,5 +484,42 @@ func TestDotNetSkipsTheServicingPass(t *testing.T) {
 	}
 	if !KindLCU.AppliesInSSUPass() {
 		t.Error("the cumulative update is exactly what the servicing-stack pass repeats")
+	}
+}
+
+// TestExpiredEditionsAreFrozen is a deliberate tripwire.
+//
+// An edition past its support end date will never receive another update, and
+// the pipeline must stop warning that its catalog entry looks stale. Nothing
+// signals that moment except the calendar, so this test fails on the day it
+// arrives and names what to do.
+//
+// LTSB 2016 is the near one: support ends 2026-10-13.
+func TestExpiredEditionsAreFrozen(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	today := time.Now().UTC()
+	for _, e := range c.Editions {
+		if e.IsFrozen() {
+			continue
+		}
+		for sku, s := range e.SKUs {
+			if s.SupportEnds == nil || *s.SupportEnds == "" {
+				continue
+			}
+			ends, err := time.Parse("2006-01-02", *s.SupportEnds)
+			if err != nil {
+				t.Errorf("%s/%s: support_ends %q is not a date: %v", e.ID, sku, *s.SupportEnds, err)
+				continue
+			}
+			if today.After(ends) {
+				t.Errorf("%s/%s reached end of support on %s and is not marked frozen: "+
+					"add a lifecycle block so staleness warnings stop firing on it",
+					e.ID, sku, *s.SupportEnds)
+			}
+		}
 	}
 }

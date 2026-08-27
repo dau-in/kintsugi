@@ -427,8 +427,17 @@ type Content struct {
 }
 
 // SKU records what is true of a sales channel rather than of a disc: its
-// support window. Enterprise LTSC gets five years, IoT ten. SupportEnds is nil
-// where it has not been established yet.
+// support window.
+//
+// The five-versus-ten-year split is a policy Microsoft introduced with LTSC
+// 2021, not a property of LTSC in general. LTSB 2016 and LTSC 2019 gave
+// Enterprise the full ten years and had no IoT variant at all; from 2021
+// onwards Enterprise gets five and only IoT keeps ten. Stating the split as a
+// universal rule reads correctly and misdates two of the five editions, so the
+// dates come from Microsoft's release-health tables rather than from arithmetic
+// on the release date.
+//
+// SupportEnds is nil where it has not been established yet.
 type SKU struct {
 	// Recommended marks the variant users should normally take.
 	//

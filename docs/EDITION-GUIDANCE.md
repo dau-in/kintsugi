@@ -60,6 +60,22 @@ subscription licence.
 **Older releases have no distinct IoT edition.** ISOs labelled IoT for LTSC 2019, LTSB 2016 and
 LTSB 2015 differ only in the preinstalled key.
 
+**And the five-versus-ten split is newer than LTSC itself.** It arrived with LTSC 2021.
+Enterprise LTSB 2016 and LTSC 2019 were given the full ten years, which is why "Enterprise gets
+five years" is a fair summary of what to choose today and a wrong statement about half the
+catalog. From Microsoft's release-health tables:
+
+| Edition | Released | Enterprise until | IoT until |
+|---|---|---|---|
+| LTSB 2016 | 2016-08-02 | **2026-10-13** | — |
+| LTSC 2019 | 2018-11-13 | 2029-01-09 | — |
+| LTSC 2021 | 2021-11-16 | 2027-01-12 | 2032-01-13 |
+| LTSC 2024 | 2024-10-01 | 2029-10-09 | 2034-10-10 |
+
+Note what that table makes obvious and a prose summary hides: **LTSB 2016 leaves support in
+October 2026**, before LTSC 2021's Enterprise variant does. Recommending by release year alone
+would put someone on the edition that expires first.
+
 ---
 
 ## Language, and how IoT is actually obtained

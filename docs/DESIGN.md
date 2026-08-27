@@ -1514,6 +1514,39 @@ a queryable data source.
 `.meta4` files (Metalink, RFC 5854) committed to the repo, which `aria2c` then consumes.
 Scraping is maintainer work; the user's run only reads a pre-generated index.
 
+
+### Microsoft publishes the build↔KB map, and it caught five nulls
+
+Finding the newest cumulative update for an edition looked like the hard part of generating the
+catalog. It is not: `learn.microsoft.com/windows/release-health/` carries a table titled
+*Enterprise and IoT Enterprise LTSB/LTSC editions* holding, per edition, the servicing option,
+availability date, mainstream and extended support end dates, the latest update with its KB as
+a link, its date, and the resulting build. One table, everything the catalog's `servicing` and
+`skus` blocks need, from Microsoft rather than from a tracker site.
+
+Checking the committed catalog against it immediately paid for the trip:
+
+| Field | Was | Microsoft publishes |
+|---|---|---|
+| 17763 revision | `null` | `9121` |
+| 14393 revision | `null` | `9418` |
+| 19044 support (Non-IoT / IoT) | `null` | `2027-01-12` / `2032-01-13` |
+| 17763 support | `null` | `2029-01-09` |
+| 14393 support | `null` | `2026-10-13` |
+
+The KB numbers already in the catalog matched the table exactly, so only the derived values
+were missing. Two consequences worth recording separately:
+
+**`B` and `D` are not interchangeable.** The update type column distinguishes `2026-08 B`, the
+Patch Tuesday security release, from `2026-07 D`, an optional preview. A generator that takes
+the newest row rather than the newest `B` row would ship a preview build to everyone. There are
+also out-of-band rows. **Only `B` may be selected.**
+
+**LTSB 2016 leaves support on 2026-10-13**, seven weeks from this writing, which nothing in the
+codebase would have announced. `TestExpiredEditionsAreFrozen` now fails on the day any edition
+passes its date without a lifecycle block — a deliberate tripwire, since the calendar is the
+only thing that signals the moment and the consequence of missing it is the pipeline warning
+that a frozen edition looks out of date forever.
 ### Decision: pre-generated index, maintainer-side scraping
 
 1. **`cmd/kintsugi-catalog`** — separate maintainer binary. Scrapes and generates
