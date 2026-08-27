@@ -849,6 +849,35 @@ confer licences.
 9. Multi-language support for the tool itself. **The tool ships in English; Spanish
    translation comes last.**
 
+
+### The setup reboot, and what an answer file can and cannot remove
+
+Raised while looking at a booted ISO: why does Windows Setup reboot and then ask again for a
+keyboard layout that was already chosen? The answer shapes what is worth building.
+
+Setup runs across **two different operating systems**. The first phase runs `boot.wim` index 2
+— a Windows PE that lives in RAM, where language and keyboard are chosen, disks are
+partitioned and `install.wim` is applied. WinPE cannot become the installed system, so the
+reboot is architectural rather than a formality. What follows runs inside the installed OS: the
+`specialize` pass (hardware detection, drivers, machine SID) and then OOBE (region, keyboard,
+network, account, privacy).
+
+The keyboard is asked twice because it is configured twice, on two systems. The WinPE choice
+exists so a product key or a BitLocker passphrase can be typed during setup; WinPE is discarded
+at the reboot and nothing in it survives. The OOBE choice configures the installed system for
+the account being created.
+
+**So the reboot cannot be removed, but the questions can.** An `unattend.xml` answer file
+pre-answers locale, keyboard, time zone, computer name, account and privacy toggles, and OOBE
+runs through to the desktop unattended. Combined with a fully serviced image this is the
+difference between an install that needs supervision and one that does not, which makes it the
+highest-value addition after updates themselves — it belongs with item 3 rather than inside it.
+
+**Constraint agreed before any of it is built: every OOBE answer is the user's choice, and the
+local account is not the default.** Most LTSC users want a local account, and that is a good
+reason to offer it prominently and a bad reason to decide it for them. An answer file that
+quietly picks someone's account model is the same class of mistake as servicing the wrong
+index: it produces a system that works and was never what they asked for.
 ### Explicitly out of scope: bootable USB creation
 
 Evaluated and rejected as native functionality. Reasons:
