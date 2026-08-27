@@ -1561,6 +1561,48 @@ that a frozen edition looks out of date forever.
 **Derived benefit:** pinning each package's SHA256 in the index extends the non-negotiable
 rule from §4 ("always verify the hash") to updates, not just the ISO.
 
+
+### Four ways to fetch the wrong package, all of which install cleanly
+
+Writing the generator turned out to be less about scraping than about refusing to guess. A KB
+number does not identify a file. Every one of these was found by running the tool against the
+committed catalog, and every one produces a package that downloads, verifies against its own
+hash, passes its Authenticode check and installs without complaint:
+
+**One KB, two Windows versions.** KB5121003 is published for Windows 11 24H2 *and* 25H2, in
+x64 and arm64 — four rows. Matching on architecture alone picks 26200 packages for 26100 media
+half the time. The same shape appears on Windows 10, where 21H2 and 22H2 share a KB.
+
+**One KB, two packagings.** KB5120249 is published for x64 21H2 twice: as "Cumulative Update",
+a `.msu`, and as "Dynamic Cumulative Update", a `.cab`. Both are that month's update for build
+19044. Only the `.msu` is what `Add-WindowsPackage` takes, and nothing outside the title says
+which is which — the extension appears only after the download dialog is fetched.
+
+**One KB, client and server.** KB5043080 is published as "Windows 11 Version 24H2" and as
+"Microsoft server operating system version 24H2". Both carry the version label. The older
+"Windows Server 2016" naming carried no client version and fell out of every query by accident,
+which made this look solved when it had simply never been tested.
+
+**One update, several languages.** Search results come back with localised titles on some
+requests — "2026-x64 tabanlı Sistemler için Windows 10 Version 21H2 08 Toplu Güncelleştirmesi"
+is the same update as its English row, with the same architecture and version label. A lookup
+ties against a translation of itself.
+
+So `Select` refuses ambiguity rather than resolving it by position, and every rejection names
+what it saw. The failure to be afraid of here is not an error, it is a plausible answer.
+
+**The catalog is also not deterministic.** One run failed to resolve KB5120238 while the
+identical query immediately before and after returned the row. Asking for English explicitly
+did not fix it, so the search is retried three times. This is the concrete reason the daily
+canary in the section above is not optional: an intermittently missing row looks exactly like a
+withdrawn update.
+
+**It reports rather than writes.** Every field is compared against the committed catalog and
+the differences printed. A month's update is a reviewed diff, not a file that changed itself —
+the cost of being wrong is a two-and-a-half-hour build that produces the wrong disc.
+
+Verified end to end: every revision, KB, date, support window, filename and hash in the
+committed catalog matches what Microsoft publishes.
 ### Validation — never trust the scrape blindly
 
 **CI side, before publishing the catalog (if any check fails, nothing is published and an
