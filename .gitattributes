@@ -14,3 +14,8 @@
 # framing that git's text normalization would silently destroy, which would
 # make the parser tests assert against output DISM never produced.
 pkg/dism/testdata/** -text
+
+# Captured HTTP responses. Same reason as the DISM fixtures: these are what
+# the servers actually sent, and normalising their line endings makes them a
+# paraphrase rather than a capture.
+internal/catgen/testdata/** -text
