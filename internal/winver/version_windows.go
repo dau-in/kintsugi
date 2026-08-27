@@ -10,6 +10,7 @@ package winver
 
 import (
 	"fmt"
+	"os"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -67,6 +68,13 @@ func FileVersion(path string) (Version, error) {
 
 	size, _, callErr := procGetFileVersionInfoSize.Call(uintptr(unsafe.Pointer(pathPtr)), 0)
 	if size == 0 {
+		// A missing file and a file without a version resource both land here,
+		// and reporting the first as the second reads as "this binary is odd"
+		// when the real answer is "this binary is not there". Callers check for
+		// absence with errors.Is, so the distinction has to survive wrapping.
+		if _, statErr := os.Stat(path); statErr != nil {
+			return v, statErr
+		}
 		return v, fmt.Errorf("no version resource in %s: %w", path, callErr)
 	}
 

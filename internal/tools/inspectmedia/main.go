@@ -52,12 +52,24 @@ func run(media string) error {
 	// Binaries that must stay in step with the serviced boot.wim. Recording
 	// their versions before servicing makes it obvious afterwards whether the
 	// copy step actually happened.
+	//
+	// Note which file is not here: bootmgfw.efi. It lives on an installed
+	// system's EFI system partition, never on installation media, so listing it
+	// produced a permanent "absent" that taught the reader to skim past this
+	// section. The boot manager the media actually carries is bootmgr.efi at
+	// the root, and it is one of the files servicing replaces.
+	//
+	// setup.exe on 24H2 media is a stub whose version stays at 26100.1 however
+	// current the disc is; setuphost.exe is where the real revision shows.
+	// Reading only setup.exe would suggest the copy never happened.
 	fmt.Println("== media binaries ==")
 	for _, rel := range []string{
 		"setup.exe",
 		filepath.Join("sources", "setup.exe"),
 		filepath.Join("sources", "setuphost.exe"),
-		filepath.Join("efi", "microsoft", "boot", "bootmgfw.efi"),
+		"bootmgr",
+		"bootmgr.efi",
+		filepath.Join("efi", "boot", "bootx64.efi"),
 	} {
 		p := filepath.Join(media, rel)
 		v, err := winver.FileVersion(p)
