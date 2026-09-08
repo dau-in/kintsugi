@@ -980,6 +980,52 @@ local account is not the default.** Most LTSC users want a local account, and th
 reason to offer it prominently and a bad reason to decide it for them. An answer file that
 quietly picks someone's account model is the same class of mistake as servicing the wrong
 index: it produces a system that works and was never what they asked for.
+
+### Configuring an image is a different risk from stripping one
+
+The "lite" request arrives constantly and treats two very different operations as one. Separating
+them is what makes any of it safe, and the line is not how much is changed but whether anything
+is **removed**.
+
+**Configuration writes settings into the image's own registry, before first boot.** With the
+image mounted, `reg load` attaches a hive from it, values are written, `reg unload` detaches it.
+Two hives matter: `Users\Default\NTUSER.DAT`, whose contents are copied into every profile
+created afterwards, and `Windows\System32\config\SYSTEM` for machine-wide settings such as
+service start types. Nothing is deleted, every value is reversible from inside the running
+system, and a wrong one is a wrong preference rather than a missing component.
+
+**Removal takes components out**, and on LTSC there is very little to take. No Store, no Cortana,
+no provisioned consumer apps — that absence is what LTSC *is*. The debloat scripts that circulate
+target the GA channel, where those things exist; pointed at LTSC they mostly find nothing and
+risk a dependency for the rest.
+
+So the order is settled: configuration first and probably only, removal never by default.
+
+**What a modest machine actually gains**, in the order the gains matter on a spinning disk:
+
+| Setting | Where | Why |
+|---|---|---|
+| Windows Search indexing off | `SYSTEM` → `Services\WSearch\Start` | The largest source of background disk I/O on an HDD |
+| Visual effects to performance | default `NTUSER.DAT` | Animations cost more on an HD 4000 than on anything current |
+| Dark app mode | default `NTUSER.DAT` → `…\Themes\Personalize\AppsUseLightTheme` | Asked for by name, and free |
+| Telemetry reduction | `SOFTWARE` | Already §13 item 4 |
+
+**One caveat that has to be said before someone is disappointed by it.** Dark mode on build 14393
+covers the Settings app and UWP apps only. The taskbar and Start menu are already dark by default
+on Windows 10 — the light system mode arrived in 1903 — but **File Explorer stays white**, because
+its dark theme landed in build 17666. There is no setting that changes that on LTSB 2016. It is
+the surface someone looks at most, so it belongs in the guidance rather than in a surprise.
+
+**Runtime libraries are installers, not packages.** Visual C++ redistributables and the legacy
+DirectX runtime that older games link against cannot be injected with DISM; they run at first
+boot through `$OEM$\setupcomplete.cmd`. That route works here — the restriction recorded earlier
+excludes Windows 10 **IoT** Enterprise LTSC from the Enterprise exception list, and this disc is
+plain `EnterpriseS`, which is inside it.
+
+**And the trap that would undo the entire run:** enabling **NetFX3**, which many older games
+require, invalidates the cumulative update already applied to `install.wim`. The cumulative
+update has to be reapplied afterwards, which on this edition is another hour and a half. If .NET
+3.5 is wanted, it belongs in the plan from the start, not bolted on at the end.
 ### Explicitly out of scope: bootable USB creation
 
 Evaluated and rejected as native functionality. Reasons:
