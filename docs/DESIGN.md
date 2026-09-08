@@ -349,6 +349,38 @@ hand-maintained — the full matrix runs to hundreds of images.
 x64 when they asked for x86, produces an install that is wrong in a way only discovered
 afterwards. A missing combination is a question to ask, not something to substitute.
 
+
+**A fourth disc, and the one that breaks the pattern.** LTSB 2016 was measured before servicing
+it, and it looks nothing like the three above:
+
+| Disc | `ei.cfg` | `pid.txt` | Indices |
+|---|---|---|---|
+| LTSC 2021 Non-IoT | `[Channel] volume`, `[VL] 1` | — | 2 |
+| LTSC 2024 Non-IoT | `[Channel] volume`, `[VL] 1` | — | 2 |
+| LTSC 2024 IoT | absent | — | 3 |
+| **LTSB 2016** | **`[EditionID] EnterpriseS`** + `[Channel] Volume`, `[VL] 1` | **present** | **1** |
+
+Three things follow.
+
+**It is the first disc that pins an edition.** `[EditionID] EnterpriseS` means Setup shows no
+picker at all, which is consistent with there being only one index to pick from.
+
+**It carries a `pid.txt`**, holding the GVLK `DCPHK-NFMTC-H88MJ-PFHPY-QJ4BJ`. That contradicts
+what this project had written — that `PID.txt` is a Windows 11 24H2 mechanism. The file has
+shipped on Windows 10 media for a decade. What is new in 24H2 is using it to *select* an edition
+out of a multi-edition image; on this disc `ei.cfg` names the edition and `pid.txt` only supplies
+the key, so Setup installs one edition without asking and without prompting for a product key.
+Corrected in EDITION-GUIDANCE.md.
+
+**Its `ServicePack Build` is 0.** This is RTM media from July 2016, and the cumulative update
+takes it to `.9418` — a ten-year gap, by far the widest this pipeline has attempted. Under rule
+11 that predicts `0x800F0823`, except that rule describes a *combined* package installing its own
+stack half. Here the stack is a separate package applied first, so the chicken-and-egg should
+never arise. Whether the widest gap or the strategy dominates is the thing this run measures.
+
+Microsoft's own SSU pages for 1607 state "There are no prerequisites for installing this update",
+so the August 2026 stack applies directly to RTM with no chain of intermediates — which is what
+made attempting a ten-year jump reasonable rather than reckless.
 ### Scope boundary: activation is a separate product, not a forbidden one
 
 Kintsugi downloads genuine Microsoft binaries and applies them using Microsoft's documented

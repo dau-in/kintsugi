@@ -402,6 +402,9 @@
           "sha256": null,
           "sha1": "031ed6acdc47b8f582c781b039f501d83997a1cf",
           "hash_corroborated": true,
+          "contents": [
+            { "index": 1, "edition_id": "EnterpriseS", "name": "Windows 10 Enterprise 2016 LTSB", "sku": "non-iot" }
+          ],
           "sources": [
             {
               "host": "archive.org",

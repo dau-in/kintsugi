@@ -231,8 +231,17 @@ the file. Someone asks for IoT in Spanish, the Spanish Non-IoT image is serviced
 written, and the result installs IoT in Spanish on hardware without a TPM. That combination is
 not downloadable anywhere.
 
-`PID.txt` does not work before Windows 11 24H2, so Windows 10 uses the second route. Changing
-edition there is a text field in Settings, not a reinstall.
+**`PID.txt` is not new, but using it to pick an edition is.** The file itself has shipped on
+Windows 10 media for a decade — measured on the LTSB 2016 disc, which carries both a
+`sources\pid.txt` holding the GVLK `DCPHK-NFMTC-H88MJ-PFHPY-QJ4BJ` and an `ei.cfg` whose
+`[EditionID]` is `EnterpriseS`. There the two have separate jobs: `ei.cfg` names the edition and
+`pid.txt` supplies the key, so Setup installs one edition without asking and without prompting
+for a product key.
+
+What arrived with Windows 11 24H2 is `PID.txt` *deciding* the edition — entering an IoT key
+selects IoT out of a multi-edition image. That is the route Windows 10 does not have, so Windows
+10 uses the second one above. Changing edition there is a text field in Settings, not a
+reinstall.
 
 ---
 
