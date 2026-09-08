@@ -28,8 +28,15 @@ var allowedHosts = []string{
 }
 
 // PatchStrategy describes how the servicing stack update reaches the image.
-// It is descriptive metadata only: actual ordering comes from Package.ApplyOrder,
-// so a new chain shape needs no code change here.
+//
+// Ordering does not come from here — that is Package.ApplyOrder, so a new chain
+// shape needs no code change. What the strategy decides is whether the main OS
+// is traversed twice: a combined package needs an early pass so its
+// servicing-stack half can take effect before the rest of it installs, and an
+// edition whose stack arrives as its own package has nothing to do there.
+//
+// This is the distinction rule 2 draws. Anything that varies per edition is
+// answered by the strategy or by the data, never by comparing edition names.
 type PatchStrategy string
 
 const (

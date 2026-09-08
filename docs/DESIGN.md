@@ -1562,6 +1562,42 @@ that a frozen edition looks out of date forever.
 rule from §4 ("always verify the hash") to updates, not just the ISO.
 
 
+
+### The early pass belongs to `combined`, and only to it
+
+Two of the five editions have been serviced; both are on the `combined` strategy, where the
+servicing stack ships inside the cumulative update. The other three are `separate`: the stack
+arrives as its own package at `apply_order` 1, ahead of the update. That path had never run, and
+preparing LTSB 2016 surfaced why it would not have.
+
+The main OS is traversed twice. The reason, in the orchestrator's own words, is "to let a
+combined SSU+LCU install its servicing-stack half and then use it" — the chicken-and-egg that
+produces `0x800F0823` and the retry. **A separate edition has no such problem**: its stack is
+already installed by the time the cumulative update is applied, one package earlier. The early
+pass has nothing to do there.
+
+Running it anyway has two possible outcomes and neither is useful. Either DISM silently
+re-applies packages already in the image, or it raises **`0x800F081E`** — `CBS_E_NOT_APPLICABLE`,
+which Microsoft documents as meaning a requirement is missing *or* "the files that are already
+installed are already of a higher version than the ones that are pending". That is a precise
+description of re-applying a cumulative update to an image that already has it, and it is not in
+the tolerated set, so it would abort the run after roughly half an hour of work.
+
+This is not speculative surgery ahead of a measurement. The measurement worth making is whether
+the separate chain services an image correctly; whether a redundant re-application errors is a
+question about a step that should not happen. So the early pass is now conditional on the
+strategy, which is what rule 2 always said: **the strategy decides.**
+
+That corrects a claim this document and `catalog.go` both carried — that `PatchStrategy` was
+descriptive metadata only. Ordering genuinely does come from `apply_order` and a new chain shape
+still needs no code change. What the strategy decides is the shape of the traversal, and that
+distinction is now written where both readers will find it.
+
+**Still unmeasured, and the point of the LTSB 2016 run:** whether the separate chain services
+correctly at all, whether `0x800F0823` stays absent as it should when the stack is not combined,
+and whether a 2016 image services cleanly under a 26100 DISM. That last one is documented as the
+supported direction — newer DISM services older images, never the reverse — and is exactly what
+`min_dism_build` records.
 ### Four ways to fetch the wrong package, all of which install cleanly
 
 Writing the generator turned out to be less about scraping than about refusing to guess. A KB

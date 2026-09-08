@@ -272,12 +272,28 @@ func (r *run) serviceInstall() error {
 		}
 	}
 
-	// Microsoft applies the update twice: once early, where its servicing-stack
+	// A combined package is applied twice: once early, where its servicing-stack
 	// half takes effect, and once last so it lands after any component changes.
-	if err := r.do("apply packages to install.wim (servicing stack pass)", func() error {
-		return r.applyPackages("install", mainMount, passServicing, "main+ssu")
-	}); err != nil {
-		return err
+	//
+	// An edition on the separate strategy skips the early pass, because it has
+	// nothing to do there. Its servicing stack arrives as its own package at
+	// apply_order 1, ahead of the cumulative update, so the chicken-and-egg the
+	// early pass exists to break never occurs. Running it anyway would re-apply
+	// packages that are already in the image, and the two outcomes of that are
+	// a silent no-op or CBS_E_NOT_APPLICABLE — which Microsoft raises when
+	// "the files that are already installed are already of a higher version
+	// than the ones that are pending", and which would abort the run.
+	//
+	// This is rule 2: the strategy decides. Ordering still comes from
+	// apply_order, so a new chain shape needs no change here.
+	if r.edition.Strategy == catalog.StrategyCombined {
+		if err := r.do("apply packages to install.wim (servicing stack pass)", func() error {
+			return r.applyPackages("install", mainMount, passServicing, "main+ssu")
+		}); err != nil {
+			return err
+		}
+	} else {
+		fmt.Printf("\n  %s strategy: the servicing stack is its own package, so the early pass is skipped\n", r.edition.Strategy)
 	}
 	if err := r.do("apply packages to install.wim (final pass)", func() error {
 		return r.applyPackages("install", mainMount, passFinal, "main+cu")
