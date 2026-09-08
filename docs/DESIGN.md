@@ -1630,6 +1630,41 @@ correctly at all, whether `0x800F0823` stays absent as it should when the stack 
 and whether a 2016 image services cleanly under a 26100 DISM. That last one is documented as the
 supported direction — newer DISM services older images, never the reverse — and is exactly what
 `min_dism_build` records.
+
+#### The separate strategy works, and it settles what causes `0x800F0823`
+
+LTSB 2016 was serviced on 8 September 2026: the first run on the separate strategy, and the
+oldest media this pipeline has touched — RTM from July 2016, `ServicePack Build 0`, taken to
+`.9418`. A ten-year gap. Phase 1 completed in **3h37m54s** with exit code 0, a clean mount table,
+and **zero occurrences of every documented error code**.
+
+**That result corrects the explanation this file carried.** Rule 11 said how often `0x800F0823`
+fires tracks how old the media is, on the evidence of LTSC 2021 firing four times out of four
+and LTSC 2024 firing none. LTSB 2016 has *twice* LTSC 2021's gap and fired none either — so
+media age was a confound, and the real variable is the strategy. A combined package installs its
+own servicing-stack half and then needs it; a separate chain applies the stack as its own package
+first, and the chicken-and-egg never arises. The retry is a combined-strategy mechanism.
+
+**The cost profile is not uniform, and two failed predictions are why that is worth writing
+down.** Estimating this run first as shorter than LTSC 2024 and then, after seeing WinRE, as
+several times longer, both missed — because different steps scale with different things:
+
+| Step | LTSC 2024 | LTSB 2016 | Factor |
+|---|---|---|---|
+| Apply packages to `install.wim` | 52m43s | 56m44s | **1.1×** |
+| `/StartComponentCleanup` | 9m12s | **1h24m48s** | **9.2×** |
+| Unmount with `/Commit` | 47m36s | 44m2s | 0.9× |
+| Phase 1 total | 1h59m15s | 3h37m54s | 1.8× |
+
+Applying packages scales with the size of the update — and LTSB 2016's cumulative update is
+*smaller* at 1.8 GB against 4.75 GB, which is why that step barely moved. Committing scales with
+the image being written, and the 2016 image is smaller. **Cleanup scales with accumulated
+component history**, and ten years of superseded components is a different problem from two. That
+single step is the whole difference between the two runs.
+
+The practical consequence for the preflight: an estimate must come from the edition, not from a
+constant, and the number that predicts it is the age of the media rather than the size of the
+download the user is watching.
 ### Four ways to fetch the wrong package, all of which install cleanly
 
 Writing the generator turned out to be less about scraping than about refusing to guess. A KB
