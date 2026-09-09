@@ -1048,6 +1048,25 @@ tuning modifies the media in place; keeping both is what makes the tuned one saf
 for NetFX3: rather than enabling .NET 3.5 during servicing and paying to reapply the cumulative
 update, it can be enabled after installation from the disc itself, offline, in about a minute.
 Which is why it was left out.
+
+**`$OEM$` was exercised too, and it survives the ISO build.** Runtime libraries are installers
+rather than DISM packages, so they reach the system through `sources\$OEM$`, whose contents
+Setup copies before first sign-in: `$OEM$\$1\X` lands at `C:\X`, and
+`$OEM$\$$\Setup\Scripts\SetupComplete.cmd` at `%WINDIR%\Setup\Scripts\`, which is where Windows
+looks for it. Verified on the finished disc — the dollar signs survive `oscdimg` intact and each
+installer arrives at its exact byte count.
+
+Two things shaped how the script is written. It runs **as SYSTEM before anyone signs in**, so a
+hang there is an installation that never completes, on a machine whose owner is somewhere else:
+every install is silent, every exit code is logged, and no failure stops the script. A runtime
+that fails to install is a game that asks for it later; a script that blocks is a support call.
+And the payload is verified like everything else — all seven installers passed Authenticode as
+Microsoft Corporation before being copied onto the media.
+
+**The restriction recorded earlier does not apply here.** `setupcomplete.cmd` is disabled when
+the edition's default key comes from the OEM channel, excepting Enterprise editions — and
+Windows 10 IoT Enterprise LTSC was left out of that exception. This disc is plain `EnterpriseS`,
+which is inside it. On a Windows 10 IoT LTSC image the same media would silently do nothing.
 ### Explicitly out of scope: bootable USB creation
 
 Evaluated and rejected as native functionality. Reasons:
