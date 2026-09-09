@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -39,16 +40,17 @@ func main() {
 	var (
 		catalogPath = flag.String("catalog", "docs/catalog.example.json", "catalog to check against")
 		timeout     = flag.Duration("timeout", 2*time.Minute, "per-request timeout")
+		write       = flag.String("write", "", "write a proposed catalog to this path as well as reporting")
 	)
 	flag.Parse()
 
-	if err := run(*catalogPath, *timeout); err != nil {
+	if err := run(*catalogPath, *timeout, *write); err != nil {
 		fmt.Fprintf(os.Stderr, "\nfailed: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(catalogPath string, timeout time.Duration) error {
+func run(catalogPath string, timeout time.Duration, writePath string) error {
 	c, err := catalog.Load(catalogPath)
 	if err != nil {
 		return err
@@ -68,8 +70,8 @@ func run(catalogPath string, timeout time.Duration) error {
 		pages[major] = body
 	}
 
-	var drift int
-	for _, e := range c.Editions {
+	var drift, stale int
+	for i, e := range c.Editions {
 		if e.IsFrozen() {
 			fmt.Printf("%-16s frozen, skipped\n", e.ID)
 			continue
@@ -93,6 +95,26 @@ func run(catalogPath string, timeout time.Duration) error {
 		fmt.Printf("%-16s %d.%d  %s  %s %s\n", e.ID, latest.Build, latest.Revision, latest.KB, latest.Released, latest.UpdateType)
 		drift += reportDrift(e, latest)
 		drift += verifyPackages(ctx, client, e, latest)
+
+		if writePath != "" {
+			if err := applyRelease(ctx, client, &c.Editions[i], latest); err != nil {
+				fmt.Printf("  %-14s %v\n", "not updated", err)
+				stale++
+			}
+		}
+	}
+
+	if writePath != "" {
+		if err := writeCatalog(c, writePath); err != nil {
+			return err
+		}
+		fmt.Printf("\nproposed catalog written to %s\n", writePath)
+		if stale > 0 {
+			fmt.Printf("%d edition(s) could not be updated and kept their existing values\n", stale)
+		}
+		fmt.Println("Review the diff before committing: this refreshes the cumulative update and the")
+		fmt.Println("servicing block only. Every other package has its own release cadence, and the")
+		fmt.Println("release-health table names none of them.")
 	}
 
 	if drift == 0 {
@@ -101,6 +123,127 @@ func run(catalogPath string, timeout time.Duration) error {
 	}
 	fmt.Printf("\n%d field(s) differ from what Microsoft publishes\n", drift)
 	return nil
+}
+
+// applyRelease updates one edition in place to the release Microsoft publishes.
+//
+// It changes the servicing block and the cumulative update package, and nothing
+// else. That is not a shortcut: the release-health table names the cumulative
+// update and no other package, so the servicing stack, the Dynamic Updates and
+// the .NET update have release cadences this function cannot see. Rewriting
+// them from a guess would be worse than leaving them for a human who can tell
+// that they are stale.
+func applyRelease(ctx context.Context, client *http.Client, e *catalog.Edition, latest catgen.Release) error {
+	label := versionLabel(latest.Version)
+	if label == "" {
+		return fmt.Errorf("no version label in %q", latest.Version)
+	}
+
+	row, files, err := resolve(ctx, client, latest.KB, catgen.Criteria{
+		Arch: "x64", VersionLabel: label, Build: e.Build,
+		ExcludeTitle: []string{"Dynamic"},
+	})
+	if err != nil {
+		return err
+	}
+	// One catalog row can carry more than one file, and on Windows 11 it
+	// normally does: the September 26100 row ships the checkpoint
+	// (KB5043080, byte-identical to the one published in 2024) beside the
+	// cumulative update itself. That is why staging them in a single folder
+	// works — Microsoft publishes them together.
+	//
+	// So the file is chosen by the KB in its own name rather than by position.
+	// Taking files[0] would have picked the checkpoint here, and a checkpoint
+	// applied as a cumulative update fails with 0x80070228.
+	f, companions, ok := catgen.FileForKB(files, latest.KB)
+	if !ok {
+		return fmt.Errorf("%s resolved to %d file(s), none of them named for that KB", latest.KB, len(files))
+	}
+	if !catgen.FilenameCarriesSHA1(f) {
+		return fmt.Errorf("%s: the published digest does not match the filename suffix", latest.KB)
+	}
+	for _, c := range companions {
+		fmt.Printf("  %-14s companion published in the same row: %s\n", latest.KB, c.Name)
+	}
+
+	var lcu *catalog.Package
+	for i := range e.Packages {
+		if e.Packages[i].Kind == catalog.KindLCU {
+			lcu = &e.Packages[i]
+		}
+	}
+	if lcu == nil {
+		return fmt.Errorf("edition declares no cumulative update to update")
+	}
+
+	rev := latest.Revision
+	e.Servicing.Revision = &rev
+	e.Servicing.KB = latest.KB
+	e.Servicing.Released = latest.Released
+	e.Servicing.UpdateID = row.UpdateID
+
+	lcu.KB = latest.KB
+	lcu.Filename = f.Name
+	lcu.URL = f.URL
+	lcu.SHA1 = f.SHA1
+	lcu.SHA256 = f.SHA256
+	lcu.UpdateID = row.UpdateID
+	lcu.SizeBytes = contentLength(ctx, client, f.URL)
+
+	// Support dates come from the same row and cost nothing to carry across.
+	applySupport(e, "non-iot", latest.MainstreamEnd)
+	applySupport(e, "iot", latest.ExtendedEnd)
+	return nil
+}
+
+func applySupport(e *catalog.Edition, sku, published string) {
+	s, ok := e.SKUs[sku]
+	if !ok {
+		return
+	}
+	date, _, _ := strings.Cut(published, " ")
+	if len(date) != len("2006-01-02") {
+		return
+	}
+	s.SupportEnds = &date
+	e.SKUs[sku] = s
+}
+
+// contentLength asks the server how big a file is rather than trusting the
+// catalog's Size column, which reports the sum of every file in the update and
+// is therefore wrong for any update that ships more than one.
+func contentLength(ctx context.Context, client *http.Client, addr string) int64 {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, addr, nil)
+	if err != nil {
+		return 0
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0
+	}
+	defer resp.Body.Close()
+	if resp.ContentLength > 0 {
+		return resp.ContentLength
+	}
+	return 0
+}
+
+// writeCatalog serialises the proposal, refusing to emit anything the loader
+// would reject. A generator that can produce an invalid catalog is a generator
+// that will, on the month nobody is watching.
+func writeCatalog(c *catalog.Catalog, path string) error {
+	c.GeneratedAt = time.Now().UTC()
+	c.Generator = "kintsugi-catalog"
+
+	if err := c.Validate(); err != nil {
+		return fmt.Errorf("the proposed catalog does not validate, so it was not written: %w", err)
+	}
+
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(data, '\n'), 0o644)
 }
 
 // reportDrift prints every field where the catalog and Microsoft disagree.
@@ -191,7 +334,7 @@ func verifyPackages(ctx context.Context, client *http.Client, e catalog.Edition,
 			want.ExcludeTitle = []string{"Dynamic"}
 		}
 
-		files, err := resolve(ctx, client, p.KB, want)
+		_, files, err := resolve(ctx, client, p.KB, want)
 		if err != nil {
 			// The criteria are printed with the failure: when a lookup stops
 			// matching, the label derived from the release-health page is the
@@ -254,7 +397,7 @@ var (
 // resolve finds the download for one update, applying the criteria that make
 // the match unique. It lives here rather than in the package so the network
 // shape stays in one place.
-func resolve(ctx context.Context, client *http.Client, kb string, want catgen.Criteria) ([]catgen.File, error) {
+func resolve(ctx context.Context, client *http.Client, kb string, want catgen.Criteria) (catgen.SearchResult, []catgen.File, error) {
 	// The search is retried because the Update Catalog is not deterministic: the
 	// same query returns different sets of rows between requests, sometimes
 	// localised, sometimes short of the English row entirely. Measured directly
@@ -275,7 +418,7 @@ func resolve(ctx context.Context, client *http.Client, kb string, want catgen.Cr
 			select {
 			case <-time.After(2 * time.Second):
 			case <-ctx.Done():
-				return nil, ctx.Err()
+				return catgen.SearchResult{}, nil, ctx.Err()
 			}
 		}
 
@@ -290,22 +433,23 @@ func resolve(ctx context.Context, client *http.Client, kb string, want catgen.Cr
 		}
 	}
 	if lastErr != nil {
-		return nil, fmt.Errorf("search %s after %d attempts: %w", kb, attempts, lastErr)
+		return catgen.SearchResult{}, nil, fmt.Errorf("search %s after %d attempts: %w", kb, attempts, lastErr)
 	}
 
 	form := url.Values{}
 	form.Set("updateIDs", fmt.Sprintf(`[{"size":0,"languages":"","uidInfo":"%s","updateID":"%s"}]`, row.UpdateID, row.UpdateID))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, catalogDownload, strings.NewReader(form.Encode()))
 	if err != nil {
-		return nil, err
+		return catgen.SearchResult{}, nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	page, err := do(client, req)
 	if err != nil {
-		return nil, fmt.Errorf("download dialog for %s: %w", kb, err)
+		return catgen.SearchResult{}, nil, fmt.Errorf("download dialog for %s: %w", kb, err)
 	}
-	return catgen.ParseDownloadDialog(page)
+	files, err := catgen.ParseDownloadDialog(page)
+	return row, files, err
 }
 
 func do(client *http.Client, req *http.Request) (string, error) {

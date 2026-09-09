@@ -82,6 +82,34 @@ func TestSelectRefusesAmbiguity(t *testing.T) {
 	}
 }
 
+// TestFileForKBSkipsTheCheckpoint is the case that would have shipped a
+// checkpoint as a cumulative update. The row below is the real September 2026
+// response for Windows 11 24H2: two files, the checkpoint listed first.
+func TestFileForKBSkipsTheCheckpoint(t *testing.T) {
+	files := []File{
+		{Name: "windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu"},
+		{Name: "windows11.0-kb5124008-x64_81e42f50fdb7af8d15eefc23aa51cf3e23215bdc.msu"},
+	}
+
+	got, companions, ok := FileForKB(files, "KB5124008")
+	if !ok {
+		t.Fatal("the cumulative update must be found by the KB in its own name")
+	}
+	if !strings.Contains(got.Name, "kb5124008") {
+		t.Errorf("selected %q, want the KB5124008 file", got.Name)
+	}
+	if got.Name == files[0].Name {
+		t.Error("selected by position rather than by KB: files[0] is the checkpoint")
+	}
+	if len(companions) != 1 || !strings.Contains(companions[0].Name, "kb5043080") {
+		t.Errorf("companions = %v, want the checkpoint alone", companions)
+	}
+
+	if _, _, ok := FileForKB(files, "KB9999999"); ok {
+		t.Error("a KB absent from every filename must not match")
+	}
+}
+
 func TestParseDownloadDialog(t *testing.T) {
 	files, err := ParseDownloadDialog(load(t, "downloaddialog-kb5120710.html"))
 	if err != nil {

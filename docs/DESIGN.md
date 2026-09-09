@@ -23,6 +23,37 @@ kept so that reversing a decision later is a deliberate act rather than an accid
 
 ---
 
+
+#### Reporting was not enough, and what it can safely write is narrower than it looks
+
+The generator found September's updates the day they shipped and named every changed field —
+and then a human still had to resolve four KBs by hand, decode four pairs of digests and edit
+the file. That is the task the tool exists to remove, so `-write` now emits a proposed catalog.
+
+**It writes the servicing block and the cumulative update, and deliberately nothing else.** The
+release-health table names the cumulative update and no other package. The servicing stack, the
+two Dynamic Updates and the .NET update each have their own release cadence that this tool
+cannot see, so refreshing them would mean guessing at KB numbers. Leaving them stale for a human
+who can tell they are stale is the better failure. The output says so on every run rather than
+letting the omission pass for completeness.
+
+**One row is not one file, which the first live `-write` discovered by refusing.** Asked for
+September's 26100 update it reported "KB5124008 resolved to 2 files, expected 1" and declined to
+write. The two files were the cumulative update and the checkpoint KB5043080 — byte for byte the
+one published in 2024, still travelling beside every 24H2 cumulative update. That explains why
+staging both in one folder is what DISM wants, and it means **files[0] is the checkpoint**.
+Selecting by position would have written a checkpoint into the `lcu` slot, which fails at
+servicing time with `0x80070228`. Selection is now by the KB in the file's own name, in
+`catgen.FileForKB`, with the real two-file response pinned as a test.
+
+**Round-tripping reorders the file.** Go sorts map keys when marshalling, so `skus` comes back
+as `iot, non-iot` rather than the hand-authored order, and struct field order replaces the
+authored one. The values are identical — verified key by key — but the first `-write` produces a
+large cosmetic diff, and a review that skims it will miss the four lines that matter.
+
+**It refuses to emit a catalog the loader would reject**, running `Validate` before writing
+rather than after. A generator that can produce an invalid catalog will, on the month nobody is
+watching.
 ## 1. Identity
 
 - **Name:** Kintsugi

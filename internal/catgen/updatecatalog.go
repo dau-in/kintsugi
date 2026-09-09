@@ -160,6 +160,30 @@ func Select(results []SearchResult, want Criteria) (SearchResult, error) {
 	}
 }
 
+// FileForKB picks the file a KB names out of a row that may carry several, and
+// returns the rest as companions.
+//
+// One catalog row is not one file. The September 2026 row for Windows 11 24H2
+// ships the checkpoint KB5043080 — byte for byte the one published in 2024 —
+// beside the cumulative update itself, which is why staging both in one folder
+// is what DISM expects. Selecting by position would take the checkpoint, and a
+// checkpoint applied as though it were a cumulative update fails with
+// 0x80070228.
+//
+// Matching is on the KB appearing in the file's own name, which Microsoft's
+// naming guarantees and which no ordering does.
+func FileForKB(files []File, kb string) (match File, companions []File, ok bool) {
+	want := strings.ToLower(kb)
+	for _, f := range files {
+		if strings.Contains(strings.ToLower(f.Name), want) {
+			match, ok = f, true
+			continue
+		}
+		companions = append(companions, f)
+	}
+	return match, companions, ok
+}
+
 // File is one downloadable file behind an update.
 type File struct {
 	Name string
