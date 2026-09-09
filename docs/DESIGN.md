@@ -1026,6 +1026,28 @@ plain `EnterpriseS`, which is inside it.
 require, invalidates the cumulative update already applied to `install.wim`. The cumulative
 update has to be reapplied afterwards, which on this edition is another hour and a half. If .NET
 3.5 is wanted, it belongs in the plan from the start, not bolted on at the end.
+
+**Executed once, and the cost is not what the servicing run suggests.** The configuration path
+above was run against the finished LTSB 2016 media on 9 September 2026: mount, three hives
+loaded and written, unmount with `/Commit`, rebuild the ISO. Every value was then read back
+**from inside the built ISO** rather than from the working folder — `WSearch\Start` at 4,
+`AllowTelemetry` at 0, `AppsUseLightTheme` at 0, `VisualFXSetting` at 2.
+
+The measurement worth keeping: **committing scales with what changed, not with the image.** The
+same `/Commit` on the same WIM took 44 minutes at the end of servicing, when the whole component
+store had been rewritten, and minutes here, when four registry values had. That makes
+configuration a cheap operation to offer, and it is the number that decides whether the feature
+can be interactive or has to be another long job.
+
+Two costs it does carry. The ISO grew by 29 MB, because re-committing loses part of what
+`Export-WindowsImage` had compacted and nothing re-exported afterwards — recoverable with
+another export if it ever matters. And the baseline ISO has to be built first and kept, since
+tuning modifies the media in place; keeping both is what makes the tuned one safe to throw away.
+
+**`sources\sxs` survives on the built media**, confirmed on the disc. That is the escape hatch
+for NetFX3: rather than enabling .NET 3.5 during servicing and paying to reapply the cumulative
+update, it can be enabled after installation from the disc itself, offline, in about a minute.
+Which is why it was left out.
 ### Explicitly out of scope: bootable USB creation
 
 Evaluated and rejected as native functionality. Reasons:
