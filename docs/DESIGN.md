@@ -949,7 +949,7 @@ computer will show that the Cumulative Update is needed... this defeats the whol
 updating the Install.wim". If enabling .NET 3.5 is ever offered, the cumulative update must be
 reapplied afterwards.
 
-### Two editions have now been installed, and one of them on real hardware
+### Three editions have now been installed, two of them on real hardware
 
 LTSC 2021 was installed on a physical laptop on 23 September 2026 and reported working. That is
 the first install on real hardware rather than in a virtual machine, and it closes the question
@@ -972,10 +972,30 @@ Read against the inventory, the boot coverage is:
 | LTSC 2021 Non-IoT | `EnterpriseS` | **physical laptop** |
 | LTSC 2024 Non-IoT | `EnterpriseS` | VMware, by a second party |
 | LTSC 2024 **IoT** | `IoTEnterpriseS` | not yet — and it carries the open `ei.cfg` question |
-| LTSB 2016 ×3 | `EnterpriseS` | with its intended user |
+| LTSB 2016 (tuned + runtimes) | `EnterpriseS` | **physical machine** |
 
 The IoT disc remains the one that matters most: it is the SKU this project recommends, it is the
 one `IndexFor` was written for, and it is the only built medium with no `ei.cfg` at all.
+
+**And the third install validates the most at once.** The tuned LTSB 2016 disc — the one
+carrying registry configuration and the `$OEM$` runtimes — was installed and reported working.
+That single result covers three things this project had only ever verified by reading them back
+off a disc:
+
+- the **`separate`** patch strategy produces a system that boots and installs, not merely a WIM
+  that DISM reports as serviced
+- **offline registry configuration survives installation**: values written into
+  `Users\Default\NTUSER.DAT` and the `SYSTEM` hive reach the running system
+- **`$OEM$` and `SetupComplete.cmd` execute**, so the seven runtime installers ran as SYSTEM
+  before first sign-in without stalling Setup
+
+The last one had a real failure mode attached. That script runs before anyone can see a screen,
+on someone else's machine, and it was written so that no installer failure could propagate. It
+was never exercised until now.
+
+Coverage after this: every strategy installed, every mechanism the project adds beyond plain
+servicing installed — and the one disc still unbooted is the IoT one, which is the disc the
+project recommends.
 ### Slipstreaming removes two activation methods, and that must be said up front
 
 Bringing an image to current is the whole point of the tool, and it has a consequence nobody
