@@ -948,6 +948,34 @@ the consequence: "if you do not reapply the CU to the Install.wim after enabling
 computer will show that the Cumulative Update is needed... this defeats the whole point of
 updating the Install.wim". If enabling .NET 3.5 is ever offered, the cumulative update must be
 reapplied afterwards.
+
+### Two editions have now been installed, and one of them on real hardware
+
+LTSC 2021 was installed on a physical laptop on 23 September 2026 and reported working. That is
+the first install on real hardware rather than in a virtual machine, and it closes the question
+the pipeline existed to answer: **Windows Update had "the odd update" pending, not years of
+them.** The disc was built on 20 August at `19044.7663`; September's release is `.7725`, so one
+month of catching up is exactly the correct residue. A stock LTSC 2021 disc would have handed
+over five years of cumulative updates instead.
+
+**Worth recording precisely what it does and does not validate.** That disc was built on 20
+August, six days before the index bug was found, with the fixed `-index 1`. It is correct — on
+the Non-IoT 19044 media index 1 genuinely is `EnterpriseS` — but correct by the layout of that
+particular disc, not by resolution. The failing case is the LTSC 2024 IoT media, where index 1
+is Non-IoT, and that disc is still unbooted. So this install validates servicing, Setup and the
+resulting system; it does not validate `IndexFor`.
+
+Read against the inventory, the boot coverage is:
+
+| Disc | Edition on it | Installed |
+|---|---|---|
+| LTSC 2021 Non-IoT | `EnterpriseS` | **physical laptop** |
+| LTSC 2024 Non-IoT | `EnterpriseS` | VMware, by a second party |
+| LTSC 2024 **IoT** | `IoTEnterpriseS` | not yet — and it carries the open `ei.cfg` question |
+| LTSB 2016 ×3 | `EnterpriseS` | with its intended user |
+
+The IoT disc remains the one that matters most: it is the SKU this project recommends, it is the
+one `IndexFor` was written for, and it is the only built medium with no `ei.cfg` at all.
 ### Slipstreaming removes two activation methods, and that must be said up front
 
 Bringing an image to current is the whole point of the tool, and it has a consequence nobody
