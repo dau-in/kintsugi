@@ -576,6 +576,9 @@
           "sha256": "35137867a6bdda0dc2ae34270b2f536e7429e0da521fb08f7caf28720f0be58d",
           "sha1": "0711a6e6d4366144aaa32939004d2485a2eec48d",
           "hash_corroborated": true,
+          "contents": [
+            { "index": 1, "edition_id": "EnterpriseS", "name": "Windows 10 Enterprise 2015 LTSB", "sku": "non-iot" }
+          ],
           "sources": [
             {
               "host": "archive.org",
@@ -618,11 +621,10 @@
           "sha1": "8850aa27c06aee37ca18242bf43c4586c8ce8704",
           "size_bytes": 1323951963,
           "targets": [
-            "winre",
-            "install",
-            "boot"
+            "first_boot"
           ],
-          "populated": true
+          "populated": true,
+          "note": "Installed online at first boot, never offline: the 10240 servicing stack resolves SSShim.dll against the host's System32 rather than the image, so offline servicing fails with 0x800f0922 and would otherwise overwrite the host's copy. Microsoft: known issue, will not be fixed; install on a running system."
         },
         {
           "kind": "ssu",
@@ -653,11 +655,10 @@
           "sha1": "c8b1f0222b0fde1a884cdc0e78bfda98f6dd5c8c",
           "size_bytes": 784980761,
           "targets": [
-            "winre",
-            "install",
-            "boot"
+            "first_boot"
           ],
           "populated": true,
+          "note": "Installed online at first boot, never offline: the 10240 servicing stack resolves SSShim.dll against the host's System32 rather than the image, so offline servicing fails with 0x800f0922 and would otherwise overwrite the host's copy. Microsoft: known issue, will not be fixed; install on a running system.",
           "update_id": "3b9530c5-c8db-4023-9f7f-2fc071bb3e31"
         }
       ]

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -208,6 +209,37 @@ func TestRejectsPackageWithoutArch(t *testing.T) {
 	e := buildable(Package{Kind: KindLCU, ApplyOrder: 1, Targets: []string{"install"}})
 	if err := e.validate(); err == nil {
 		t.Error("a package with no architecture must be rejected: it could be applied to any image")
+	}
+}
+
+func TestRejectsUnknownAndMixedTargets(t *testing.T) {
+	unknown := buildable(Package{Kind: KindLCU, Arch: "x64", ApplyOrder: 1, Targets: []string{"instal"}})
+	if err := unknown.validate(); err == nil {
+		t.Error("a misspelt target must be rejected: the package would silently apply nowhere")
+	}
+	mixed := buildable(Package{Kind: KindLCU, Arch: "x64", ApplyOrder: 1, Targets: []string{"install", TargetFirstBoot}})
+	if err := mixed.validate(); err == nil {
+		t.Error("first_boot combined with an offline target must be rejected")
+	}
+}
+
+// TestLTSB2015CumulativeUpdatesInstallAtFirstBoot pins the one routing that
+// protects the host: applied offline, a 10240 cumulative update tries to
+// replace the host's own SSShim.dll.
+func TestLTSB2015CumulativeUpdatesInstallAtFirstBoot(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c.Editions {
+		if e.Build != 10240 {
+			continue
+		}
+		for _, p := range e.Packages {
+			if p.Kind == KindLCU && !slices.Equal(p.Targets, []string{TargetFirstBoot}) {
+				t.Errorf("%s %s %s targets %v, want only %s", e.ID, p.Arch, p.KB, p.Targets, TargetFirstBoot)
+			}
+		}
 	}
 }
 

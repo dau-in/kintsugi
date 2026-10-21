@@ -3,8 +3,12 @@ rem Configures a serviced install.wim for a machine with 2 GB of RAM and a
 rem spinning disk. Run between the media and iso phases of the service tool:
 rem
 rem   service.exe ... -phases install,boot,media -commit
-rem   tune.cmd <media dir> <scratch dir>
+rem   tune.cmd <media dir> <scratch dir> [apps dir]
 rem   service.exe ... -phases iso -out <iso>
+rem
+rem An apps dir holds installers that are silent on their own; each must carry
+rem a valid Authenticode signature, and SetupComplete.cmd runs them at first
+rem boot.
 rem
 rem Configuration only: values are written into the image's own registry and
 rem nothing is removed, so every one of them can be undone from the running
@@ -19,6 +23,7 @@ if "%~2"=="" (
 set MEDIA=%~1
 set MOUNT=%~2\mount-tune
 set PROFILE=%~dp0
+set APPS=%~3
 set WIM=%MEDIA%\sources\install.wim
 
 if not exist "%WIM%" (
@@ -72,6 +77,18 @@ if errorlevel 1 goto :fail
 rem --- First-boot script. Runs as SYSTEM before anyone signs in.
 xcopy /e /i /y /q "%PROFILE%$OEM$" "%MEDIA%\sources\$OEM$" >nul || goto :fail
 echo   $OEM$ copied onto the medium
+
+if not "%APPS%"=="" (
+  mkdir "%MEDIA%\sources\$OEM$\$1\Kintsugi\Apps" 2>nul
+  for %%A in ("%APPS%\*.exe") do (
+    powershell -NoProfile -Command "if ((Get-AuthenticodeSignature -LiteralPath '%%~fA').Status -ne 'Valid') { exit 1 }" || (
+      echo   %%~nxA has no valid signature: not copied
+      goto :fail
+    )
+    copy /y "%%~fA" "%MEDIA%\sources\$OEM$\$1\Kintsugi\Apps\" >nul || goto :fail
+    echo   app %%~nxA copied onto the medium
+  )
+)
 
 dism.exe /English /Unmount-Image /MountDir:"%MOUNT%" /Commit || exit /b 1
 echo tuned

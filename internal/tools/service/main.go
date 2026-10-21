@@ -461,6 +461,14 @@ func (r *run) updateMedia() error {
 		}
 	}
 
+	if pkgs := r.packagesFor(catalog.TargetFirstBoot); len(pkgs) > 0 {
+		if err := r.do("stage first-boot updates on the medium", func() error {
+			return r.stageFirstBoot(pkgs)
+		}); err != nil {
+			return err
+		}
+	}
+
 	return r.do("copy serviced binaries onto the medium", func() error {
 		for _, name := range []string{"setup.exe", "setuphost.exe"} {
 			src := filepath.Join(saved, name)
@@ -501,6 +509,69 @@ func (r *run) updateMedia() error {
 			return nil
 		})
 	})
+}
+
+// firstBootDir is where Setup lands the staged updates on the new system:
+// $OEM$\$1 is copied to the root of the system drive.
+const firstBootDir = `Kintsugi\Updates`
+
+// stageFirstBoot carries packages that cannot be applied offline onto the
+// medium, with the script that installs them online.
+//
+// Setup copies sources\$OEM$ onto the new system before first sign-in and
+// runs $OEM$\$$\Setup\Scripts\SetupComplete.cmd as SYSTEM. The script uses
+// DISM rather than wusa because wusa needs the Windows Update service, which
+// a tuned image may have disabled; DISM installs the cab inside the .msu with
+// no service dependency. It never restarts: the update finishes on the first
+// restart after sign-in, and a restart from SetupComplete would cut Setup short.
+func (r *run) stageFirstBoot(pkgs []catalog.Package) error {
+	oem := filepath.Join(r.media, "sources", "$OEM$")
+	dir := filepath.Join(oem, "$1", firstBootDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	var script strings.Builder
+	script.WriteString("@echo off\r\n")
+	script.WriteString("rem Written by Kintsugi. Installs, on the running system, updates that\r\n")
+	script.WriteString("rem cannot be applied to an offline image. Called from SetupComplete.cmd.\r\n")
+	script.WriteString("set HERE=%~dp0\r\n")
+	script.WriteString("set LOG=%WINDIR%\\Setup\\Scripts\\kintsugi-updates.log\r\n")
+	script.WriteString("echo %DATE% %TIME% start >> \"%LOG%\"\r\n")
+	for _, p := range pkgs {
+		if err := copyFile(filepath.Join(r.pkgDir, p.Filename), filepath.Join(dir, p.Filename)); err != nil {
+			return err
+		}
+		fmt.Printf("  %s (%s) -> $OEM$\\$1\\%s\n", p.KB, p.Kind, firstBootDir)
+
+		// Each .msu holds the package cab beside WSUSSCAN.cab and metadata;
+		// only the cab named for the KB is installed.
+		fmt.Fprintf(&script, "rem %s (%s)\r\n", p.KB, p.Kind)
+		fmt.Fprintf(&script, "mkdir \"%%HERE%%%s\" 2>nul\r\n", p.KB)
+		fmt.Fprintf(&script, "expand.exe -F:*%s*.cab \"%%HERE%%%s\" \"%%HERE%%%s\" >> \"%%LOG%%\" 2>&1\r\n", p.KB, p.Filename, p.KB)
+		fmt.Fprintf(&script, "for %%%%C in (\"%%HERE%%%s\\*%s*.cab\") do dism.exe /English /Online /Add-Package /PackagePath:\"%%%%C\" /Quiet /NoRestart >> \"%%LOG%%\" 2>&1\r\n", p.KB, p.KB)
+		// 3010 is success with a restart pending, which is the expected outcome.
+		fmt.Fprintf(&script, "echo %s exit %%ERRORLEVEL%% >> \"%%LOG%%\"\r\n", p.KB)
+		fmt.Fprintf(&script, "rmdir /s /q \"%%HERE%%%s\"\r\n", p.KB)
+		fmt.Fprintf(&script, "del /q \"%%HERE%%%s\"\r\n", p.Filename)
+	}
+	script.WriteString("echo %DATE% %TIME% done >> \"%LOG%\"\r\n")
+	if err := os.WriteFile(filepath.Join(dir, "install.cmd"), []byte(script.String()), 0o644); err != nil {
+		return err
+	}
+
+	// A profile may bring its own SetupComplete.cmd, which must call
+	// install.cmd too. Without one, this minimal one is all that runs.
+	setupComplete := filepath.Join(oem, "$$", "Setup", "Scripts", "SetupComplete.cmd")
+	if _, err := os.Stat(setupComplete); err == nil {
+		fmt.Printf("  SetupComplete.cmd already on the medium; it must call %%SystemDrive%%\\%s\\install.cmd\n", firstBootDir)
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(setupComplete), 0o755); err != nil {
+		return err
+	}
+	body := "@echo off\r\nrem Written by Kintsugi.\r\nif exist \"%SystemDrive%\\" + firstBootDir + "\\install.cmd\" call \"%SystemDrive%\\" + firstBootDir + "\\install.cmd\"\r\nexit /b 0\r\n"
+	return os.WriteFile(setupComplete, []byte(body), 0o644)
 }
 
 func (r *run) buildISO() error {
@@ -620,6 +691,10 @@ func (p pass) includes(k catalog.PackageKind) bool {
 	return true
 }
 
+// hostPathBuild is the build whose cumulative updates must never be applied
+// offline. See catalog.TargetFirstBoot.
+const hostPathBuild = 10240
+
 // applyPackages applies every package targeting an image, in catalog order.
 func (r *run) applyPackages(target, imageDir string, ps pass, stage string) error {
 	pkgs := r.packagesFor(target)
@@ -638,6 +713,13 @@ func (r *run) applyPackages(target, imageDir string, ps pass, stage string) erro
 		if p.ApplyMethod == "companion" {
 			fmt.Printf("\n  %s (%s) staged beside the update\n", p.KB, p.Kind)
 			continue
+		}
+
+		// The catalog already routes these to first boot. This holds even if a
+		// catalog does not, because the failure mode is writing to the host.
+		if p.Kind == catalog.KindLCU && r.edition.Build == hostPathBuild {
+			return fmt.Errorf("%s: a %d cumulative update cannot be applied offline; its servicing stack resolves SSShim.dll against the host's System32 (target it at %s)",
+				p.KB, hostPathBuild, catalog.TargetFirstBoot)
 		}
 
 		path := filepath.Join(r.pkgDir, p.Filename)
@@ -724,10 +806,19 @@ func (r *run) addPackage(imageDir, pkgPath string, opts dism.Options) error {
 	return nil
 }
 
+// deferMinBuild is the first build whose servicing stack accepts /Defer
+// beside /ResetBase. Measured on 10240: DISM rejects it with error 87, "The
+// defer option is not recognized in this context". It is the image's own
+// stack that parses the option, so a newer DISM on the host does not help.
+const deferMinBuild = 14393
+
 func (r *run) cleanup(imageDir string, resetBase bool, opts dism.Options) error {
 	args := []string{"/Image:" + imageDir, "/Cleanup-Image", "/StartComponentCleanup"}
 	if resetBase {
-		args = append(args, "/ResetBase", "/Defer")
+		args = append(args, "/ResetBase")
+		if r.edition.Build >= deferMinBuild {
+			args = append(args, "/Defer")
+		}
 	}
 	opts.Path = r.tc.DISMPath
 	opts.Args = args

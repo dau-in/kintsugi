@@ -1146,6 +1146,41 @@ Microsoft Corporation before being copied onto the media.
 the edition's default key comes from the OEM channel, excepting Enterprise editions — and
 Windows 10 IoT Enterprise LTSC was left out of that exception. This disc is plain `EnterpriseS`,
 which is inside it. On a Windows 10 IoT LTSC image the same media would silently do nothing.
+### LTSB 2015 cannot take its cumulative update offline
+
+Built 2026-10-21 for a 2 GB Bay Trail netbook: Spanish x86 media, the first disc on build 10240
+and the first on x86. Three things about 10240 surfaced that no later build had shown.
+
+**The cumulative update fails offline, and the failure points at the host.** Every 10240 CU since
+2016 replaces `SSShim.dll`, and the 10240 servicing stack resolves that file against the host's
+`System32` instead of the mounted image's. The CBS log shows the hardlink aimed at
+`\??\C:\Windows\System32\SSShim.dll`; it failed with `STATUS_CANNOT_DELETE` only because the host
+had the file open, and the transaction rolled back to `0x800f0922`. The host's copy was checked
+afterwards and is untouched. Microsoft's product group called this a known issue that will not be
+fixed, with installing on a running system as the only workaround. The latest SSU (October 2025)
+does not change it.
+
+So the CU is routed to a new target, `first_boot`: the service tool stages it under
+`$OEM$\$1\Kintsugi\Updates` with a script that `SetupComplete.cmd` calls, and it installs online
+before first sign-in. It uses DISM on the cab rather than `wusa`, which needs the Windows Update
+service a tuned image disables. The tool also refuses an offline 10240 CU in code, whatever the
+catalog says, because the failure mode is writing to the host. The community fix (a replacement
+WinSxS component and a hand-filled registry, as MSMG does) was rejected: it redistributes
+Microsoft files from unofficial sources, which NTLite declines for the same reason, and there is
+no hash to verify them against.
+
+**The CU does not belong in WinRE anyway.** Microsoft's sequence adds the cumulative update to the
+main OS and WinPE only (steps 13 and 23); WinRE takes the servicing stack and the Safe OS DU.
+Under the combined strategy the CU reaches WinRE only as the vehicle for its SSU half. LTSB 2016
+still targets WinRE with its CU and built and installed fine, but it disagrees with the table and
+should be aligned the next time it is rebuilt.
+
+**`/ResetBase /Defer` is 14393 and later.** The 10240 stack rejects `/Defer` with error 87, so the
+tool passes it only from 14393.
+
+Measured on an i5-10310U with NVMe, run through the scheduled task: 18m14s for every image phase,
+40s for the ISO. Without the cumulative update in the image the run is mostly mounting and
+cleanup, so this says little about a full servicing run on this hardware. Not yet installed.
 ### Explicitly out of scope: bootable USB creation
 
 Evaluated and rejected as native functionality. Reasons:

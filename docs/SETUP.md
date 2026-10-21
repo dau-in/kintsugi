@@ -87,6 +87,16 @@ schtasks /Create /TN KintsugiElevated /SC ONCE /ST 00:00 /RL HIGHEST ^
 schtasks /Run /TN KintsugiElevated
 ```
 
+**Elevating from inside a packaged app is not enough.** A process started by an MSIX-packaged
+host — the Claude desktop app is one — inherits its registry silo even through a UAC prompt, and
+inside it every `reg load` fails with "The filename or extension is too long" (error 206). DISM
+reports the same failure as error 87 the first time it needs the image's registry, which is
+applying the first package to `winre.wim`. Measured 2026-10-21: it failed identically for a 10240
+hive, a hive copied alone without its logs, and the host's own `Default\NTUSER.DAT`, and the
+same script then ran cleanly from an elevated terminal the user opened. Mounting works either
+way, so the failure arrives minutes into a run rather than at the start. Launch runs from an
+ordinary elevated terminal or through the task below.
+
 `bin/elevated-task.cmd` is the payload, rewritten for each job. The task is registered once,
 with one prompt, and runs elevated thereafter. **Delete it when the project is finished** —
 a standing scheduled task that runs a rewritable script at highest privileges is not something

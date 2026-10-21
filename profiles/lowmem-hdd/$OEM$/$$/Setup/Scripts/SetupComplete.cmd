@@ -6,10 +6,28 @@ setlocal enabledelayedexpansion
 set LOG=%WINDIR%\Setup\Scripts\kintsugi.log
 echo %DATE% %TIME% start >> "%LOG%"
 
+rem Updates the service tool staged because they cannot be applied offline.
+rem First, so everything after runs against the updated system. On a slow
+rem disk this is the long part of the first boot.
+if exist "%SystemDrive%\Kintsugi\Updates\install.cmd" (
+  call "%SystemDrive%\Kintsugi\Updates\install.cmd"
+  echo updates: see kintsugi-updates.log >> "%LOG%"
+)
+
+rem Applications whose installers are silent on their own, such as Brave's
+rem standalone silent setup. Each one is removed once it has run.
+if exist "%SystemDrive%\Kintsugi\Apps" (
+  for %%A in ("%SystemDrive%\Kintsugi\Apps\*.exe") do (
+    "%%A"
+    echo app %%~nxA: !ERRORLEVEL! >> "%LOG%"
+    del /q "%%A"
+  )
+)
+
 rem Hibernation reserves a file the size of RAM and writes it on every
 rem shutdown with Fast Startup on, which on a spinning disk is the slow part.
 powercfg /h off >> "%LOG%" 2>&1
-echo hibernation off: %ERRORLEVEL% >> "%LOG%"
+echo hibernation off: !ERRORLEVEL! >> "%LOG%"
 
 rem Background jobs that run on a schedule and read the whole disk to do it.
 for %%T in (
@@ -26,11 +44,11 @@ for %%T in (
 )
 
 rem The .NET native image queue otherwise drains in the background for the
-rem first hours of use. Doing it here moves that cost to before the desktop.
+rem first hours of use. Last, because the cumulative update above queues more.
 set NGEN=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\ngen.exe
 if exist "%NGEN%" (
   "%NGEN%" executeQueuedItems /nologo /silent >> "%LOG%" 2>&1
-  echo ngen: %ERRORLEVEL% >> "%LOG%"
+  echo ngen: !ERRORLEVEL! >> "%LOG%"
 )
 
 echo %DATE% %TIME% done >> "%LOG%"

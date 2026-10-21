@@ -68,6 +68,20 @@ const (
 	KindDotNet PackageKind = "dotnet"
 )
 
+// TargetFirstBoot marks a package that is carried on the medium and installed
+// online by the new system on its first boot, before anyone signs in.
+//
+// It exists for LTSB 2015. Every 10240 cumulative update since 2016 replaces
+// SSShim.dll, and the 10240 servicing stack resolves that file against the
+// host's System32 instead of the mounted image's: the transaction fails with
+// 0x800f0922 because the host has the file open, and if it did not, it would
+// overwrite the host's copy. Microsoft's product group called it a known
+// issue that will not be fixed, with installing the update on a running
+// system as the only workaround. That is what this target does.
+const TargetFirstBoot = "first_boot"
+
+var knownTargets = []string{"winre", "install", "boot", "media_sources", TargetFirstBoot}
+
 // AppliesInSSUPass reports whether a package belongs in the first of the two
 // passes over the main OS.
 //
@@ -143,7 +157,8 @@ type Package struct {
 	SizeBytes int64 `json:"size_bytes"`
 
 	// Targets lists the images this package applies to: winre, install, boot,
-	// or media_sources for packages expanded onto the media instead of a WIM.
+	// media_sources for packages expanded onto the media instead of a WIM, or
+	// first_boot for packages that cannot be applied offline at all.
 	Targets []string `json:"targets"`
 
 	// ApplyMethod distinguishes packages that are not DISM packages at all.
@@ -319,6 +334,17 @@ func (p Package) validate() error {
 
 	if len(p.Targets) == 0 {
 		return fmt.Errorf("no targets")
+	}
+	for _, t := range p.Targets {
+		if !slices.Contains(knownTargets, t) {
+			return fmt.Errorf("unknown target %q", t)
+		}
+	}
+	// A package installed at first boot is installed on the running system
+	// instead of the offline image. Serviced offline as well, it would arrive
+	// twice; and the only reason for the target is that offline fails.
+	if slices.Contains(p.Targets, TargetFirstBoot) && len(p.Targets) > 1 {
+		return fmt.Errorf("first_boot cannot be combined with offline targets")
 	}
 
 	// An unpopulated package is a placeholder: the generator found the entry
