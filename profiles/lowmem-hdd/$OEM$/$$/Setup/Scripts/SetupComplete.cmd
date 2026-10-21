@@ -14,15 +14,21 @@ if exist "%SystemDrive%\Kintsugi\Updates\install.cmd" (
   echo updates: see kintsugi-updates.log >> "%LOG%"
 )
 
-rem Applications whose installers are silent on their own, such as Brave's
-rem standalone silent setup. Each one is removed once it has run.
+rem Application installers, each run with the arguments in the .args file
+rem beside it. The arguments matter: this runs as SYSTEM, so an installer
+rem that defaults to a per-user install lands in SYSTEM's own profile, where
+rem nobody ever sees it. Measured with Brave's StandaloneSilentSetup.
 if exist "%SystemDrive%\Kintsugi\Apps" (
   for %%A in ("%SystemDrive%\Kintsugi\Apps\*.exe") do (
-    "%%A"
-    echo app %%~nxA: !ERRORLEVEL! >> "%LOG%"
-    del /q "%%A"
+    set ARGS=
+    if exist "%%~dpnA.args" set /p ARGS=<"%%~dpnA.args"
+    start "" /wait "%%A" !ARGS!
+    echo app %%~nxA !ARGS!: !ERRORLEVEL! >> "%LOG%"
   )
 )
+
+rem Everything staged under C:\Kintsugi has run; only the scripts remain.
+rmdir /s /q "%SystemDrive%\Kintsugi"
 
 rem Hibernation reserves a file the size of RAM and writes it on every
 rem shutdown with Fast Startup on, which on a spinning disk is the slow part.

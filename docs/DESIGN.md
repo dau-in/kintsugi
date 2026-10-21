@@ -1180,7 +1180,27 @@ tool passes it only from 14393.
 
 Measured on an i5-10310U with NVMe, run through the scheduled task: 18m14s for every image phase,
 40s for the ISO. Without the cumulative update in the image the run is mostly mounting and
-cleanup, so this says little about a full servicing run on this hardware. Not yet installed.
+cleanup, so this says little about a full servicing run on this hardware.
+
+**Installed on the netbook it was built for** — Celeron N2805, 2 GB, spinning disk, installed
+offline — and it worked:
+
+| What | Measured |
+|---|---|
+| Cumulative update online, from `SetupComplete` | 55 min, `exit 3010` (installed, restart pending) |
+| All of `SetupComplete` | 59 min, every step 0; the screen shows "Just a moment..." throughout |
+| Idle after first sign-in | 44 processes, ~666 MB; 1.21 GB of 1.97 GB free |
+
+So the price of first boot on this class of hardware is an hour on a screen that gives no sign of
+progress, and that belongs in the guidance before anyone powers off a machine they think has hung.
+The cumulative update finishes on the first restart, which has to happen before delivery.
+
+**An installer that runs from `SetupComplete` runs as SYSTEM**, and one that defaults to a
+per-user install lands in SYSTEM's own profile, where no account ever sees it. Brave's
+`StandaloneSilentSetup` did exactly that, exiting 0 (a known Brave issue, #18711 and #33084). The
+profile now passes each installer the arguments in a `.args` file beside it, and Brave uses
+`BraveBrowserStandaloneSetup32.exe /silent /install`, which installs machine-wide with its
+updater.
 ### Explicitly out of scope: bootable USB creation
 
 Evaluated and rejected as native functionality. Reasons:

@@ -6,9 +6,9 @@ rem   service.exe ... -phases install,boot,media -commit
 rem   tune.cmd <media dir> <scratch dir> [apps dir]
 rem   service.exe ... -phases iso -out <iso>
 rem
-rem An apps dir holds installers that are silent on their own; each must carry
-rem a valid Authenticode signature, and SetupComplete.cmd runs them at first
-rem boot.
+rem An apps dir holds installers, each with an optional <name>.args file
+rem holding the arguments that make it silent and machine-wide. Each must carry
+rem a valid Authenticode signature; SetupComplete.cmd runs them at first boot.
 rem
 rem Configuration only: values are written into the image's own registry and
 rem nothing is removed, so every one of them can be undone from the running
@@ -86,6 +86,7 @@ if not "%APPS%"=="" (
       goto :fail
     )
     copy /y "%%~fA" "%MEDIA%\sources\$OEM$\$1\Kintsugi\Apps\" >nul || goto :fail
+    if exist "%%~dpnA.args" copy /y "%%~dpnA.args" "%MEDIA%\sources\$OEM$\$1\Kintsugi\Apps\" >nul
     echo   app %%~nxA copied onto the medium
   )
 )
