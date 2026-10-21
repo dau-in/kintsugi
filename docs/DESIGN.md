@@ -1201,6 +1201,16 @@ per-user install lands in SYSTEM's own profile, where no account ever sees it. B
 profile now passes each installer the arguments in a `.args` file beside it, and Brave uses
 `BraveBrowserStandaloneSetup32.exe /silent /install`, which installs machine-wide with its
 updater.
+
+**What this disc is for, now that it exists.** A last resort for hardware nothing current runs
+on, for basic work only: it is out of support, and its value is that it is still better than
+Windows 7 or 8 on the same machine. The finished ISO is kept outside the repository by the
+maintainer. Worth building in **x64 as well**, for machines of the same class with 4 GB. The
+catalog already carries the English x64 image and the x64 SSU and CU (the CU routed to
+`first_boot`); a Spanish x64 entry would need adding — MVS lists
+`es_windows_10_enterprise_2015_ltsb_x64_dvd_6850876.iso` at SHA1
+`5c4b04098dc68390105994376ed640370841a889`, and its contents must be inspected like any other
+disc before it can be serviced.
 ### Explicitly out of scope: bootable USB creation
 
 Evaluated and rejected as native functionality. Reasons:
