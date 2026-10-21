@@ -17,7 +17,11 @@ import (
 // SupportedSchemaVersion is the catalog format this build understands. A
 // catalog declaring a higher version is rejected with a clear message rather
 // than being partially parsed.
-const SupportedSchemaVersion = 1
+//
+// Version 2 added Package.Arch. A version 1 catalog has no architecture on its
+// packages and every one of them is x64, so reading it as anything else would
+// hand an x86 image x64 updates.
+const SupportedSchemaVersion = 2
 
 // allowedHosts are the Microsoft download hosts packages may come from.
 // Both are required: Windows 11 packages resolve to the delivery.mp host and
@@ -117,11 +121,19 @@ type Servicing struct {
 // Package is a single downloadable file plus everything needed to verify it
 // and apply it in the right place at the right time.
 type Package struct {
-	Kind       PackageKind `json:"kind"`
-	ApplyOrder int         `json:"apply_order"`
-	KB         string      `json:"kb"`
-	Filename   string      `json:"filename"`
-	URL        string      `json:"url"`
+	Kind PackageKind `json:"kind"`
+
+	// Arch is the architecture the package is built for, and the one image
+	// architecture it may be applied to. Microsoft publishes one row per
+	// architecture under the same KB, so the KB alone does not identify a file.
+	Arch string `json:"arch"`
+
+	// ApplyOrder counts from 1 within each architecture, since each one is a
+	// sequence of its own that never mixes with the others.
+	ApplyOrder int    `json:"apply_order"`
+	KB         string `json:"kb"`
+	Filename   string `json:"filename"`
+	URL        string `json:"url"`
 
 	// SHA256 is empty for editions where the catalog does not publish it,
 	// which is every Windows 10 edition. SHA1 is always present.
@@ -260,18 +272,36 @@ func (e Edition) validate() error {
 	}
 
 	// Apply order must start at 1 and increase by one with no gaps or
-	// duplicates. The orchestrator applies packages in this order and nothing
-	// else, so an ambiguous sequence is a hard error.
+	// duplicates, within each architecture. The orchestrator applies packages
+	// in this order and nothing else, so an ambiguous sequence is a hard error.
+	next := map[string]int{}
 	for i, p := range e.Packages {
-		if p.ApplyOrder != i+1 {
-			return fmt.Errorf("package %d (%s): apply_order is %d, expected %d",
-				i, p.Kind, p.ApplyOrder, i+1)
-		}
 		if err := p.validate(); err != nil {
 			return fmt.Errorf("package %d (%s): %w", i, p.Kind, err)
 		}
+		next[p.Arch]++
+		if p.ApplyOrder != next[p.Arch] {
+			return fmt.Errorf("package %d (%s %s): apply_order is %d, expected %d",
+				i, p.Arch, p.Kind, p.ApplyOrder, next[p.Arch])
+		}
 	}
 	return nil
+}
+
+// PackagesFor returns the packages built for one architecture, in apply order.
+//
+// An empty result is not an error here: an edition can publish an image in an
+// architecture nobody has resolved packages for yet. Whatever is about to
+// service that image has to refuse it, since a run with no packages would
+// produce a stock disc that looks serviced.
+func (e Edition) PackagesFor(arch string) []Package {
+	var out []Package
+	for _, p := range e.Packages {
+		if p.Arch == arch {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (p Package) validate() error {
@@ -279,6 +309,12 @@ func (p Package) validate() error {
 	case KindSSU, KindLCU, KindCheckpointLCU, KindSafeOSDU, KindSetupDU, KindDotNet:
 	default:
 		return fmt.Errorf("unknown kind %q", p.Kind)
+	}
+
+	switch p.Arch {
+	case "x64", "x86", "arm64":
+	default:
+		return fmt.Errorf("unknown arch %q", p.Arch)
 	}
 
 	if len(p.Targets) == 0 {
@@ -462,7 +498,18 @@ type SKU struct {
 type Source struct {
 	Host string `json:"host"`
 	URL  string `json:"url"`
+
+	// Resolve names how URL turns into a download, when it is not one itself.
+	// Some mirrors hand out short-lived signed links rather than a stable
+	// address, so the catalog records the endpoint that issues them and the
+	// downloader asks it at the moment of fetching. Empty means URL is the file.
+	Resolve string `json:"resolve,omitempty"`
 }
+
+// ResolveNTriverDrive is NTriver Drive's link endpoint. It answers with JSON
+// carrying a signed URL valid for a few hours, plus the size and SHA-256 it
+// holds for the file.
+const ResolveNTriverDrive = "ntriver_drive"
 
 // BestHash returns the strongest available hash and its algorithm name.
 func (i Image) BestHash() (algo, hash string) {
@@ -515,6 +562,11 @@ func (i Image) validate() error {
 		}
 		if u.Scheme != "https" {
 			return fmt.Errorf("source %d: scheme is %q, want https", n, u.Scheme)
+		}
+		switch s.Resolve {
+		case "", ResolveNTriverDrive:
+		default:
+			return fmt.Errorf("source %d: unknown resolve %q", n, s.Resolve)
 		}
 	}
 	return nil

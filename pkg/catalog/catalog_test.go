@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -171,6 +172,77 @@ func TestRejectsGappedApplyOrder(t *testing.T) {
 	}
 }
 
+// buildable returns an edition that passes validation apart from its packages.
+func buildable(pkgs ...Package) Edition {
+	return Edition{
+		ID: "test", MajorVersion: 10, Build: 10240, Strategy: StrategySeparate,
+		SKUs: map[string]SKU{"non-iot": {}},
+		Images: []Image{{
+			SKU: "non-iot", Arch: "x64", Language: "en-us", Filename: "test.iso",
+			SizeBytes: 1, SHA1: "0", Sources: []Source{{URL: "https://example.com/test.iso"}},
+		}},
+		Packages: pkgs,
+	}
+}
+
+// Each architecture is its own sequence: x86 starts again at 1 rather than
+// continuing where x64 stopped.
+func TestApplyOrderCountsPerArch(t *testing.T) {
+	e := buildable(
+		Package{Kind: KindSSU, Arch: "x64", ApplyOrder: 1, Targets: []string{"install"}},
+		Package{Kind: KindLCU, Arch: "x64", ApplyOrder: 2, Targets: []string{"install"}},
+		Package{Kind: KindSSU, Arch: "x86", ApplyOrder: 1, Targets: []string{"install"}},
+		Package{Kind: KindLCU, Arch: "x86", ApplyOrder: 2, Targets: []string{"install"}},
+	)
+	if err := e.validate(); err != nil {
+		t.Fatalf("two complete sequences must validate: %v", err)
+	}
+
+	e.Packages[3].ApplyOrder = 3
+	if err := e.validate(); err == nil {
+		t.Error("x86 numbered as a continuation of x64 must be rejected")
+	}
+}
+
+func TestRejectsPackageWithoutArch(t *testing.T) {
+	e := buildable(Package{Kind: KindLCU, ApplyOrder: 1, Targets: []string{"install"}})
+	if err := e.validate(); err == nil {
+		t.Error("a package with no architecture must be rejected: it could be applied to any image")
+	}
+}
+
+// TestPackagesForSeparatesArchitectures checks against the real catalog that
+// an x86 run is handed x86 files and nothing else. The architecture is also in
+// Microsoft's filename, which makes this checkable without trusting the field.
+func TestPackagesForSeparatesArchitectures(t *testing.T) {
+	c, err := Load(examplePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range c.Editions {
+		for _, arch := range []string{"x64", "x86"} {
+			for _, p := range e.PackagesFor(arch) {
+				if !p.Populated {
+					continue
+				}
+				if !strings.Contains(p.Filename, "-"+arch) {
+					t.Errorf("%s: %s package %s is %s", e.ID, arch, p.KB, p.Filename)
+				}
+			}
+		}
+	}
+
+	var e Edition
+	for _, ed := range c.Editions {
+		if ed.ID == "win10-ltsb-2015" {
+			e = ed
+		}
+	}
+	if got := len(e.PackagesFor("x86")); got != 2 {
+		t.Errorf("win10-ltsb-2015 has %d x86 packages, want the SSU and the cumulative update", got)
+	}
+}
+
 // TestImagesArePresent checks every edition can actually be built: without a
 // base image the update packages have nothing to apply to.
 func TestImagesArePresent(t *testing.T) {
@@ -325,7 +397,7 @@ func TestRejectsDuplicateImage(t *testing.T) {
 		ID: "test", MajorVersion: 10, Build: 19044, Strategy: StrategyCombined,
 		SKUs:     map[string]SKU{"non-iot": {}},
 		Images:   []Image{im, im},
-		Packages: []Package{{Kind: KindLCU, ApplyOrder: 1, Targets: []string{"install"}}},
+		Packages: []Package{{Kind: KindLCU, Arch: "x64", ApplyOrder: 1, Targets: []string{"install"}}},
 	}
 	if err := e.validate(); err == nil {
 		t.Error("a duplicate image must be rejected")

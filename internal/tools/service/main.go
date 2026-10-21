@@ -126,6 +126,9 @@ func (r *run) execute() error {
 		return fmt.Errorf("no %s/%s/%s image for edition %q", r.sku, r.arch, r.language, r.editionID)
 	}
 	r.image = img
+	if len(r.edition.PackagesFor(r.arch)) == 0 {
+		return fmt.Errorf("edition %q has no %s packages: servicing would produce a stock disc", r.editionID, r.arch)
+	}
 	origin := "from the catalog"
 	if r.index != 0 {
 		origin = "overridden on the command line"
@@ -141,6 +144,7 @@ func (r *run) execute() error {
 	fmt.Printf("oscdimg %s\n", orNone(tc.OscdimgPath))
 	fmt.Printf("media   %s\n", r.media)
 	fmt.Printf("sku     %s\n", r.sku)
+	fmt.Printf("arch    %s\n", r.arch)
 	fmt.Printf("index   %d, %s (%s)\n", r.index, describeIndex(img, r.index), origin)
 	fmt.Printf("commit  %v\n", r.commit)
 	fmt.Printf("phases  %s\n\n", strings.Join(keys(r.phases), ", "))
@@ -573,7 +577,7 @@ func (r *run) opts(stage string) dism.Options {
 // side.
 func (r *run) packagesFor(target string) []catalog.Package {
 	var out []catalog.Package
-	for _, p := range r.edition.Packages {
+	for _, p := range r.edition.PackagesFor(r.arch) {
 		if !p.Populated {
 			continue
 		}
@@ -661,7 +665,7 @@ func (r *run) applyPackages(target, imageDir string, ps pass, stage string) erro
 func (r *run) stageCUFolder() error {
 	var lcu catalog.Package
 	var companions []catalog.Package
-	for _, p := range r.edition.Packages {
+	for _, p := range r.edition.PackagesFor(r.arch) {
 		switch {
 		case p.ApplyMethod == "companion":
 			companions = append(companions, p)

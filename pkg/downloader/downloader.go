@@ -361,9 +361,15 @@ func DownloadImage(ctx context.Context, img catalog.Image, opts Options) (string
 			return "", err
 		}
 
+		link, err := resolveSource(ctx, s, img, opts)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", s.Host, err))
+			continue
+		}
+
 		path, err := fetch(ctx, target{
 			filename:  img.Filename,
-			url:       s.URL,
+			url:       link,
 			sha256:    img.SHA256,
 			sha1:      img.SHA1,
 			sizeBytes: img.SizeBytes,

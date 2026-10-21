@@ -139,12 +139,49 @@ func applyRelease(ctx context.Context, client *http.Client, e *catalog.Edition, 
 		return fmt.Errorf("no version label in %q", latest.Version)
 	}
 
+	// Every architecture carries its own cumulative update under the same KB,
+	// so each one is resolved against its own catalog row.
+	var updated bool
+	for i := range e.Packages {
+		lcu := &e.Packages[i]
+		if lcu.Kind != catalog.KindLCU {
+			continue
+		}
+		rowID, err := applyLCU(ctx, client, lcu, latest, label, e.Build)
+		if err != nil {
+			return fmt.Errorf("%s: %w", lcu.Arch, err)
+		}
+		// The servicing block names one row, and x64 is the one every
+		// edition has.
+		if lcu.Arch == "x64" {
+			e.Servicing.UpdateID = rowID
+		}
+		updated = true
+	}
+	if !updated {
+		return fmt.Errorf("edition declares no cumulative update to update")
+	}
+
+	rev := latest.Revision
+	e.Servicing.Revision = &rev
+	e.Servicing.KB = latest.KB
+	e.Servicing.Released = latest.Released
+
+	// Support dates come from the same row and cost nothing to carry across.
+	applySupport(e, "non-iot", latest.MainstreamEnd)
+	applySupport(e, "iot", latest.ExtendedEnd)
+	return nil
+}
+
+// applyLCU points one cumulative update package at the release, returning the
+// Update Catalog row it was resolved from.
+func applyLCU(ctx context.Context, client *http.Client, lcu *catalog.Package, latest catgen.Release, label string, build int) (string, error) {
 	row, files, err := resolve(ctx, client, latest.KB, catgen.Criteria{
-		Arch: "x64", VersionLabel: label, Build: e.Build,
+		Arch: lcu.Arch, VersionLabel: label, Build: build,
 		ExcludeTitle: []string{"Dynamic"},
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	// One catalog row can carry more than one file, and on Windows 11 it
 	// normally does: the September 26100 row ships the checkpoint
@@ -157,30 +194,14 @@ func applyRelease(ctx context.Context, client *http.Client, e *catalog.Edition, 
 	// applied as a cumulative update fails with 0x80070228.
 	f, companions, ok := catgen.FileForKB(files, latest.KB)
 	if !ok {
-		return fmt.Errorf("%s resolved to %d file(s), none of them named for that KB", latest.KB, len(files))
+		return "", fmt.Errorf("%s resolved to %d file(s), none of them named for that KB", latest.KB, len(files))
 	}
 	if !catgen.FilenameCarriesSHA1(f) {
-		return fmt.Errorf("%s: the published digest does not match the filename suffix", latest.KB)
+		return "", fmt.Errorf("%s: the published digest does not match the filename suffix", latest.KB)
 	}
 	for _, c := range companions {
 		fmt.Printf("  %-14s companion published in the same row: %s\n", latest.KB, c.Name)
 	}
-
-	var lcu *catalog.Package
-	for i := range e.Packages {
-		if e.Packages[i].Kind == catalog.KindLCU {
-			lcu = &e.Packages[i]
-		}
-	}
-	if lcu == nil {
-		return fmt.Errorf("edition declares no cumulative update to update")
-	}
-
-	rev := latest.Revision
-	e.Servicing.Revision = &rev
-	e.Servicing.KB = latest.KB
-	e.Servicing.Released = latest.Released
-	e.Servicing.UpdateID = row.UpdateID
 
 	lcu.KB = latest.KB
 	lcu.Filename = f.Name
@@ -189,11 +210,7 @@ func applyRelease(ctx context.Context, client *http.Client, e *catalog.Edition, 
 	lcu.SHA256 = f.SHA256
 	lcu.UpdateID = row.UpdateID
 	lcu.SizeBytes = contentLength(ctx, client, f.URL)
-
-	// Support dates come from the same row and cost nothing to carry across.
-	applySupport(e, "non-iot", latest.MainstreamEnd)
-	applySupport(e, "iot", latest.ExtendedEnd)
-	return nil
+	return row.UpdateID, nil
 }
 
 func applySupport(e *catalog.Edition, sku, published string) {
@@ -327,7 +344,7 @@ func verifyPackages(ctx context.Context, client *http.Client, e catalog.Edition,
 
 	var n int
 	for _, p := range e.Packages {
-		want := catgen.Criteria{Arch: "x64", VersionLabel: label, Build: e.Build}
+		want := catgen.Criteria{Arch: p.Arch, VersionLabel: label, Build: e.Build}
 		// The plain cumulative update and its Dynamic Update twin share a KB
 		// and an architecture; only the .msu is what gets applied.
 		if p.Kind == catalog.KindLCU {

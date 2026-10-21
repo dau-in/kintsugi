@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "generated_at": "2026-08-17T07:10:00Z",
   "generator": "kintsugi-catalog 0.0.0-draft",
   "editions": [
@@ -44,6 +44,11 @@
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00_202509/en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=en-us_windows_11_enterprise_ltsc_2024_x64_dvd_965cfb00.iso",
+              "resolve": "ntriver_drive"
             }
           ]
         },
@@ -65,6 +70,11 @@
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en-us_windows_11_iot_enterprise_ltsc_2024_x64_dvd_f6b14814/en-us_windows_11_iot_enterprise_ltsc_2024_x64_dvd_f6b14814.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=en-us_windows_11_iot_enterprise_ltsc_2024_x64_dvd_f6b14814.iso",
+              "resolve": "ntriver_drive"
             }
           ]
         }
@@ -72,6 +82,7 @@
       "packages": [
         {
           "kind": "checkpoint_lcu",
+          "arch": "x64",
           "apply_order": 1,
           "kb": "KB5043080",
           "filename": "windows11.0-kb5043080-x64_953449672073f8fb99badb4cc6d5d7849b9c83e8.msu",
@@ -89,6 +100,7 @@
         },
         {
           "kind": "lcu",
+          "arch": "x64",
           "apply_order": 2,
           "kb": "KB5121003",
           "filename": "windows11.0-kb5121003-x64_dc58f03fef04b4c611e0db0ab3fadfb301194113.msu",
@@ -105,6 +117,7 @@
         },
         {
           "kind": "safeos_du",
+          "arch": "x64",
           "apply_order": 3,
           "kb": "KB5121002",
           "filename": "windows11.0-kb5121002-x64_dc3ee80e601b05d4b88b17e5af99e9833cdc7b7a.cab",
@@ -120,6 +133,7 @@
         },
         {
           "kind": "setup_du",
+          "arch": "x64",
           "apply_order": 4,
           "kb": "KB5106084",
           "filename": "windows11.0-kb5106084-x64_ad6d6fd66268f6d99cb87cbf1865eeed51846a75.cab",
@@ -136,6 +150,7 @@
         },
         {
           "kind": "dotnet",
+          "arch": "x64",
           "apply_order": 5,
           "kb": "KB5120710",
           "filename": "windows11.0-kb5120710-x64-ndp481_7f3b344bcc1a63b22088d5ef0a3b942028d3c5ae.msu",
@@ -193,6 +208,11 @@
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en-us_windows_10_enterprise_ltsc_2021_x64_dvd_d289cf96/en-us_windows_10_enterprise_ltsc_2021_x64_dvd_d289cf96.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=en-us_windows_10_enterprise_ltsc_2021_x64_dvd_d289cf96.iso",
+              "resolve": "ntriver_drive"
             }
           ]
         },
@@ -209,6 +229,11 @@
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en-us_windows_10_iot_enterprise_ltsc_2021_x64_dvd_257ad90f/en-us_windows_10_iot_enterprise_ltsc_2021_x64_dvd_257ad90f.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=en-us_windows_10_iot_enterprise_ltsc_2021_x64_dvd_257ad90f.iso",
+              "resolve": "ntriver_drive"
             }
           ],
           "sha256_unverified": "a0334f31ea7a3e6932b9ad7206608248f0bd40698bfb8fc65f14fc5e4976c160"
@@ -226,6 +251,11 @@
             {
               "host": "archive.org",
               "url": "https://archive.org/download/es-es_windows_10_enterprise_ltsc_2021_x64_dvd_51d721ea/es-es_windows_10_enterprise_ltsc_2021_x64_dvd_51d721ea.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=es-es_windows_10_enterprise_ltsc_2021_x64_dvd_51d721ea.iso",
+              "resolve": "ntriver_drive"
             }
           ],
           "sha256_unverified": "82404074b7297564f48eb2b5e61cb5bcc153ab3abe0a165a245df9a47474c1c2"
@@ -243,6 +273,11 @@
             {
               "host": "archive.org",
               "url": "https://archive.org/download/es-es_windows_10_enterprise_ltsc_2021_x86_dvd_243c83eb/es-es_windows_10_enterprise_ltsc_2021_x86_dvd_243c83eb.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=es-es_windows_10_enterprise_ltsc_2021_x86_dvd_243c83eb.iso",
+              "resolve": "ntriver_drive"
             }
           ],
           "sha256_unverified": "3a4bb69cede746d56acc5f30274535fd1c9f13e12c6596ed4741bf92e275f07b"
@@ -251,6 +286,7 @@
       "packages": [
         {
           "kind": "lcu",
+          "arch": "x64",
           "apply_order": 1,
           "kb": "KB5120249",
           "filename": "windows10.0-kb5120249-x64_60fb191db791c5c8bbd533eeb0224481ea01a01a.msu",
@@ -267,6 +303,7 @@
         },
         {
           "kind": "safeos_du",
+          "arch": "x64",
           "apply_order": 2,
           "kb": "KB5120248",
           "filename": "windows10.0-kb5120248-x64_dc94be02c20ea6f2bcf1ab112e132d58bf53ab1e.cab",
@@ -316,6 +353,11 @@
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en_windows_10_enterprise_ltsc_2019_x64_dvd_5795bb03_202302/en_windows_10_enterprise_ltsc_2019_x64_dvd_5795bb03.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=en_windows_10_enterprise_ltsc_2019_x64_dvd_5795bb03.iso",
+              "resolve": "ntriver_drive"
             }
           ],
           "sha256_unverified": "b570ddfdc4672f4629a95316563df923bd834aec657de5d4ca7c7ef9b58df2b1"
@@ -324,6 +366,7 @@
       "packages": [
         {
           "kind": "ssu",
+          "arch": "x64",
           "apply_order": 1,
           "kb": "KB5005112",
           "filename": "windows10.0-kb5005112-x64_81d09dc6978520e1a6d44b3b15567667f83eba2c.msu",
@@ -341,6 +384,7 @@
         },
         {
           "kind": "lcu",
+          "arch": "x64",
           "apply_order": 2,
           "kb": "KB5120238",
           "filename": "windows10.0-kb5120238-x64_9260c045d550484393347c8505b2c7252f488ed5.msu",
@@ -357,6 +401,7 @@
         },
         {
           "kind": "safeos_du",
+          "arch": "x64",
           "apply_order": 3,
           "kb": "KB5120247",
           "filename": "windows10.0-kb5120247-x64_338e2a4de4e71ee4e998ecd09e8ea26945142e0e.cab",
@@ -409,6 +454,11 @@
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en_windows_10_enterprise_2016_ltsb_x64/en_windows_10_enterprise_2016_ltsb_x64.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=en_windows_10_enterprise_2016_ltsb_x64_dvd_9059483.iso",
+              "resolve": "ntriver_drive"
             }
           ],
           "microsoft_filename": "en_windows_10_enterprise_2016_ltsb_x64_dvd_9059483.iso"
@@ -417,6 +467,7 @@
       "packages": [
         {
           "kind": "ssu",
+          "arch": "x64",
           "apply_order": 1,
           "kb": "KB5120236",
           "filename": "windows10.0-kb5120236-x64_cb878683b15f15cdd36dcd41be0d077553f3335d.msu",
@@ -434,6 +485,7 @@
         },
         {
           "kind": "lcu",
+          "arch": "x64",
           "apply_order": 2,
           "kb": "KB5120418",
           "filename": "windows10.0-kb5120418-x64_01010497460913dcc8c962bc430af7ad7b58dfca.msu",
@@ -450,6 +502,7 @@
         },
         {
           "kind": "safeos_du",
+          "arch": "x64",
           "apply_order": 3,
           "kb": "KB5120246",
           "filename": "windows10.0-kb5120246-x64_fcafd7a0bc771abf568a4903ee4b3131508d5e4c.cab",
@@ -500,11 +553,38 @@
           "size_bytes": 3692136448,
           "sha256": null,
           "sha1": "264d48c902e6b586a1ed965062f7da4d4da99b35",
+          "sha256_unverified": "4d79143291aef63dbdb812f9a5c80f553f0d8cc4b660129d1bec7da2bdb2720c",
           "hash_corroborated": true,
           "sources": [
             {
               "host": "archive.org",
               "url": "https://archive.org/download/en_windows_10_enterprise_2015_ltsb_x64_dvd_6848446/en_windows_10_enterprise_2015_ltsb_x64_dvd_6848446.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=en_windows_10_enterprise_2015_ltsb_x64_dvd_6848446.iso",
+              "resolve": "ntriver_drive"
+            }
+          ]
+        },
+        {
+          "sku": "non-iot",
+          "arch": "x86",
+          "language": "es-es",
+          "filename": "es_windows_10_enterprise_2015_ltsb_x86_dvd_6850896.iso",
+          "size_bytes": 2708838400,
+          "sha256": "35137867a6bdda0dc2ae34270b2f536e7429e0da521fb08f7caf28720f0be58d",
+          "sha1": "0711a6e6d4366144aaa32939004d2485a2eec48d",
+          "hash_corroborated": true,
+          "sources": [
+            {
+              "host": "archive.org",
+              "url": "https://archive.org/download/windows-10-1507-enterprise-ltsb-32-64-bits/es_windows_10_enterprise_2015_ltsb_x86_dvd_6850896.iso"
+            },
+            {
+              "host": "ntriver.org",
+              "url": "https://ntriver.org/api/drive/generate-link?filename=es_windows_10_enterprise_2015_ltsb_x86_dvd_6850896.iso",
+              "resolve": "ntriver_drive"
             }
           ]
         }
@@ -512,6 +592,7 @@
       "packages": [
         {
           "kind": "ssu",
+          "arch": "x64",
           "apply_order": 1,
           "kb": "KB5066587",
           "filename": "windows10.0-kb5066587-x64_3b8f34e54db81e02c66f22fffa6c9cadc553611b.msu",
@@ -528,6 +609,7 @@
         },
         {
           "kind": "lcu",
+          "arch": "x64",
           "apply_order": 2,
           "kb": "KB5066837",
           "filename": "windows10.0-kb5066837-x64_8850aa27c06aee37ca18242bf43c4586c8ce8704.msu",
@@ -541,6 +623,42 @@
             "boot"
           ],
           "populated": true
+        },
+        {
+          "kind": "ssu",
+          "arch": "x86",
+          "apply_order": 1,
+          "kb": "KB5066587",
+          "filename": "windows10.0-kb5066587-x86_a4ade2984cb1fcb80bfd2798a7a9562193af4ae8.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/secu/2025/10/windows10.0-kb5066587-x86_a4ade2984cb1fcb80bfd2798a7a9562193af4ae8.msu",
+          "sha256": null,
+          "sha1": "a4ade2984cb1fcb80bfd2798a7a9562193af4ae8",
+          "size_bytes": 5633909,
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
+          "populated": true,
+          "update_id": "e642fcca-7086-47e8-a9b6-f791b8a2306b"
+        },
+        {
+          "kind": "lcu",
+          "arch": "x86",
+          "apply_order": 2,
+          "kb": "KB5066837",
+          "filename": "windows10.0-kb5066837-x86_c8b1f0222b0fde1a884cdc0e78bfda98f6dd5c8c.msu",
+          "url": "https://catalog.s.download.windowsupdate.com/d/msdownload/update/software/secu/2025/10/windows10.0-kb5066837-x86_c8b1f0222b0fde1a884cdc0e78bfda98f6dd5c8c.msu",
+          "sha256": null,
+          "sha1": "c8b1f0222b0fde1a884cdc0e78bfda98f6dd5c8c",
+          "size_bytes": 784980761,
+          "targets": [
+            "winre",
+            "install",
+            "boot"
+          ],
+          "populated": true,
+          "update_id": "3b9530c5-c8db-4023-9f7f-2fc071bb3e31"
         }
       ]
     }

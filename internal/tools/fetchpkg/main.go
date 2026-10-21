@@ -27,6 +27,7 @@ func main() {
 		edition     = flag.String("edition", "", "edition id (required)")
 		outDir      = flag.String("out", "", "directory to download into (required)")
 		only        = flag.String("only", "", "download just this KB, e.g. KB5120710")
+		arch        = flag.String("arch", "x64", "architecture of the packages")
 	)
 	flag.Parse()
 
@@ -35,13 +36,13 @@ func main() {
 		os.Exit(2)
 	}
 
-	if err := run(*catalogPath, *edition, *outDir, *only); err != nil {
+	if err := run(*catalogPath, *edition, *arch, *outDir, *only); err != nil {
 		fmt.Fprintf(os.Stderr, "\nfailed: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(catalogPath, editionID, outDir, only string) error {
+func run(catalogPath, editionID, arch, outDir, only string) error {
 	c, err := catalog.Load(catalogPath)
 	if err != nil {
 		return err
@@ -59,16 +60,20 @@ func run(catalogPath, editionID, outDir, only string) error {
 		return fmt.Errorf("no edition %q in the catalog", editionID)
 	}
 
-	pkgs := edition.Packages
+	all := edition.PackagesFor(arch)
+	if len(all) == 0 {
+		return fmt.Errorf("edition %q declares no %s packages", editionID, arch)
+	}
+	pkgs := all
 	if only != "" {
 		pkgs = nil
-		for _, p := range edition.Packages {
+		for _, p := range all {
 			if p.KB == only {
 				pkgs = append(pkgs, p)
 			}
 		}
 		if len(pkgs) == 0 {
-			return fmt.Errorf("edition %q declares no package %s", editionID, only)
+			return fmt.Errorf("edition %q declares no %s package %s", editionID, arch, only)
 		}
 	}
 
