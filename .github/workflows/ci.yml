@@ -41,3 +41,42 @@ jobs:
       # CONTRIBUTING.md asks for before pushing.
       - name: modernize
         run: go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@latest ./...
+
+      # Dead code, misused standard library calls, unchecked mistakes that
+      # compile and pass tests: the class of problem vet leaves alone.
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+
+  # The commit style in AGENTS.md, checked rather than requested, on every
+  # commit a pull request would bring in.
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=0
+          for c in $(git rev-list "$BASE..$HEAD"); do
+            subject=$(git log -1 --format=%s "$c")
+            short=$(git rev-parse --short "$c")
+            problems=()
+            [ ${#subject} -le 72 ] || problems+=("subject is ${#subject} characters, over 72")
+            [[ "$subject" =~ ^[A-Z] ]] || problems+=("subject does not start with a capital letter")
+            [[ "$subject" != *. ]] || problems+=("subject ends with a period")
+            [ "$(git log -1 --format=%B "$c" | sed -n 2p)" = "" ] || problems+=("no blank line after the subject")
+            if git log -1 --format=%B "$c" | grep -qE '^[A-Za-z][A-Za-z-]*-[Bb]y: '; then
+              problems+=("carries a trailer; commit messages end with the body")
+            fi
+            for p in "${problems[@]}"; do
+              echo "::error::$short \"$subject\": $p"
+              status=1
+            done
+          done
+          exit $status
