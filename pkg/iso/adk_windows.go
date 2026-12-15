@@ -157,7 +157,7 @@ func readKitsRoot(view uint32) (string, error) {
 		uintptr(unsafe.Pointer(&handle)),
 	)
 	if ret != 0 {
-		return "", errors.New("Windows Kits registry key not present")
+		return "", errors.New("registry key for the Windows Kits not present")
 	}
 	defer procRegCloseKey.Call(uintptr(handle))
 
