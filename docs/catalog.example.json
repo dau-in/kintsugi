@@ -425,6 +425,12 @@
       "build": 14393,
       "patch_strategy": "separate",
       "min_dism_build": 14393,
+      "lifecycle": {
+        "status": "end_of_support",
+        "support_ended": "2026-10-13",
+        "frozen": true,
+        "note": "No further CUs will ever be published. The final one is October 2026's, which this entry does not carry yet: it still points at August 2026, the last update built and installed. Microsoft dropped 14393 from the release-health table at end of support, so the generator cannot resolve it; it has to be resolved from the Update Catalog by hand."
+      },
       "servicing": {
         "revision": 9418,
         "kb": "KB5120418",

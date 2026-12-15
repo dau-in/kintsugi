@@ -605,11 +605,16 @@ func TestExpiredEditionsAreFrozen(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// An edition freezes when its last SKU leaves support, not its first. LTSC
+	// 2021 Non-IoT ends in 2027 while IoT continues to 2032 on the same
+	// cumulative updates; that edition must keep receiving them.
 	today := time.Now().UTC()
 	for _, e := range c.Editions {
 		if e.IsFrozen() {
 			continue
 		}
+		var dated, ended int
+		var last string
 		for sku, s := range e.SKUs {
 			if s.SupportEnds == nil || *s.SupportEnds == "" {
 				continue
@@ -619,11 +624,15 @@ func TestExpiredEditionsAreFrozen(t *testing.T) {
 				t.Errorf("%s/%s: support_ends %q is not a date: %v", e.ID, sku, *s.SupportEnds, err)
 				continue
 			}
+			dated++
 			if today.After(ends) {
-				t.Errorf("%s/%s reached end of support on %s and is not marked frozen: "+
-					"add a lifecycle block so staleness warnings stop firing on it",
-					e.ID, sku, *s.SupportEnds)
+				ended++
+				last = max(last, *s.SupportEnds)
 			}
+		}
+		if dated > 0 && ended == dated {
+			t.Errorf("%s reached end of support on %s for every SKU and is not marked frozen: "+
+				"add a lifecycle block so staleness warnings stop firing on it", e.ID, last)
 		}
 	}
 }
