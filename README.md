@@ -130,3 +130,8 @@ for `oscdimg`. [docs/SETUP.md](docs/SETUP.md) covers the machine, and the order 
 Contributions are welcome, from people and from coding agents. [CONTRIBUTING.md](CONTRIBUTING.md)
 says how changes are made and reviewed; [AGENTS.md](AGENTS.md) holds the rules every change
 follows and is what an agent working in this repository reads first.
+
+## License
+
+[Apache License 2.0](LICENSE). Contributions are accepted under the same license, as its
+section 5 provides.
