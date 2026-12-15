@@ -162,6 +162,12 @@ indexing. It runs as a tool, never as a dependency, so `go.mod` stays empty. The
 conservative: also prefer `slices.ContainsFunc`, `slices.DeleteFunc` and `slices.SortFunc`
 where they fit, which it will not flag. Re-run whenever the Go version in `go.mod` moves.
 
+`staticcheck` runs in CI beside it, the same way, and a finding fails the build:
+
+```
+go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+```
+
 ## Schema changes
 
 Adding a field to `catalog.json` means rebuilding every binary under `bin/`. The loader uses

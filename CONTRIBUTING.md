@@ -13,6 +13,21 @@ it in.
 Keep a pull request to one subject. A catalog refresh, a parser fix and a documentation pass
 are three pull requests, because each is reviewed against different evidence.
 
+## What review looks for
+
+CI decides whether a change is well formed: formatting, vet, tests, `modernize`, `staticcheck`,
+and the commit messages. It cannot decide whether a change is right, and passing it is where
+review starts, not where it ends. A pull request is closed without line-by-line review when:
+
+- its **Evidence** section is empty, or describes what should happen instead of showing what
+  did
+- it touches more than its stated subject, or rewrites code it did not need to touch
+- it adds code nothing calls, abstractions with one user, or comments that restate the line
+  below them
+- its author cannot answer a question about why a line is there
+
+None of this is about how the change was written. Tools are fine; an unread change is not.
+
 ## Before you push
 
 ```
@@ -20,10 +35,11 @@ gofmt -l .
 go vet ./...
 go test ./...
 go run golang.org/x/tools/go/analysis/passes/modernize/cmd/modernize@latest -fix ./...
+go run honnef.co/go/tools/cmd/staticcheck@latest ./...
 ```
 
-CI runs the same checks on Windows. `modernize` runs as a tool, never as a dependency: `go.mod`
-stays empty.
+CI runs the same checks on Windows. `modernize` and `staticcheck` run as tools, never as
+dependencies: `go.mod` stays empty.
 
 ## Commits
 
