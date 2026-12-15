@@ -1,8 +1,8 @@
 # Setting up a machine
 
-What a working copy needs beyond the repository, and what the repository deliberately does not
-carry. Written after moving the project between machines, because two of the four things below
-are invisible until they are missing.
+What a working copy needs beyond the repository, and how a disc is built with it. First written
+after moving the project between machines, because what a fresh clone lacks is invisible until
+it is missing.
 
 ---
 
@@ -12,7 +12,7 @@ are invisible until they are missing.
 |---|---|---|
 | **Go** | 1.26.6 — pinned in `go.mod` | everything; the module has no dependencies |
 | **Git** | any | — |
-| **Windows ADK**, Deployment Tools feature | DISM 10.0.26100.2454 | servicing and inspecting discs only |
+| **Windows ADK**, Deployment Tools feature | ADK 10.1.28000.1 (DISM 10.0.28000.1) | servicing and inspecting discs only |
 | **7-Zip** | 26.02 | extracting an ISO to a media folder |
 | **Node** | 26.7 | optional — used for surgical edits to `catalog.json` |
 
@@ -32,13 +32,6 @@ the ADK instead.
 
 ## What `git clone` does not bring
 
-Two things live outside version control on purpose, and a fresh clone is silently missing both.
-
-**`CLAUDE.md`** is excluded through `.git/info/exclude` rather than `.gitignore`, so the
-exclusion itself is not committed either. It holds the twelve operational rules — patch order,
-the three WIMs, reverse unmount, the index rule — that a session is expected to have read.
-**Copy it by hand.**
-
 **`bin/`** is ignored and rebuilt:
 
 ```
@@ -49,6 +42,10 @@ go build -o bin\kintsugi-catalog.exe .\cmd\kintsugi-catalog
 Rebuild these after any change to `catalog.json`'s shape. The loader uses
 `DisallowUnknownFields`, so a binary built before a field existed refuses the catalog outright,
 and the error names the catalog while the fault is the binary.
+
+The operational rules are committed, in `AGENTS.md`, and `CLAUDE.md` imports them. Anything
+about one person's own machine belongs outside the repository: `.git/info/exclude` already
+suits `.claude/` and `*.local.md`.
 
 ---
 
@@ -95,12 +92,53 @@ applying the first package to `winre.wim`. Measured 2026-10-21: it failed identi
 hive, a hive copied alone without its logs, and the host's own `Default\NTUSER.DAT`, and the
 same script then ran cleanly from an elevated terminal the user opened. Mounting works either
 way, so the failure arrives minutes into a run rather than at the start. Launch runs from an
-ordinary elevated terminal or through the task below.
+ordinary elevated terminal or through the task above.
 
-`bin/elevated-task.cmd` is the payload, rewritten for each job. The task is registered once,
-with one prompt, and runs elevated thereafter. **Delete it when the project is finished** —
-a standing scheduled task that runs a rewritable script at highest privileges is not something
-to leave behind.
+`bin/elevated-task.cmd` is the payload, rewritten for each job and left as `exit /b 0` between
+jobs. The task is registered once, with one prompt, and runs elevated thereafter. **Delete it
+when the project is finished** — a standing scheduled task that runs a rewritable script at
+highest privileges is not something to leave behind.
+
+Task Scheduler runs tasks below normal priority by default. Measured once: mounting the same
+`install.wim` took 4m51s through the task against 2m07s from a terminal. It has not been
+changed, only noticed.
+
+---
+
+## Building a disc
+
+The tools run in this order, all from the repository root. The edition, SKU, architecture and
+language select one image in the catalog; these are the values of the LTSB 2015 x86 build.
+
+```
+bin\fetchimage.exe  -edition win10-ltsb-2015 -sku non-iot -arch x86 -language es-es -out <work>\iso
+bin\fetchpkg.exe    -edition win10-ltsb-2015 -arch x86 -out <work>\packages-10240-x86
+```
+
+Both verify what they download and keep a partial file for resuming. Extract the ISO to
+`<work>\media-<build>-<arch>` (mount it and copy, or use 7-Zip), then, elevated:
+
+```
+bin\inspectmedia.exe -media <work>\media-10240-x86
+```
+
+**An image whose `contents` are not in the catalog cannot be serviced** (rule 12). Record what
+inspection shows, comparing `EditionID` rather than the display name, before going on.
+
+```
+bin\service.exe -media <work>\media-10240-x86 -catalog docs\catalog.example.json ^
+  -edition win10-ltsb-2015 -sku non-iot -arch x86 -language es-es ^
+  -packages <work>\packages-10240-x86 -work <work>\scratch -commit -phases install,boot,media
+bin\service.exe ... -phases iso -out <work>\<name>.iso
+```
+
+Without `-commit` every mount is discarded, which makes a dry run of the whole sequence. A
+profile, when one is wanted, runs between the `media` and `iso` phases; build the ISO once
+before it and keep that one, since a profile changes the media in place:
+
+```
+profiles\lowmem-hdd\tune.cmd <work>\media-10240-x86 <work>\scratch [<apps dir>]
+```
 
 ---
 

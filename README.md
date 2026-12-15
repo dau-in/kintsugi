@@ -21,8 +21,8 @@ Everything below runs today through maintainer tools in `internal/tools/` and
 `cmd/kintsugi-catalog`, driven from a command line. The TUI those tools exist to serve is the
 largest remaining piece of work.
 
-Six serviced ISOs have been built across three editions. Three have been installed and reported
-working — two on physical hardware, one in a virtual machine. Both of Microsoft's patch
+Seven serviced ISOs have been built across four editions. Four have been installed and reported
+working — three on physical hardware, one in a virtual machine. Both of Microsoft's patch
 strategies are covered: `combined`, where the servicing stack ships inside the cumulative
 update, and `separate`, where it arrives as its own package first.
 
@@ -32,7 +32,14 @@ update, and `separate`, where it arrives as its own package first.
 | Windows 10 LTSC 2021 | 19044 | Non-IoT | yes, physical |
 | Windows 10 LTSB 2016 | 14393 | Non-IoT | yes, physical |
 | Windows 10 LTSC 2019 | 17763 | not yet | — |
-| Windows 10 LTSB 2015 | 10240 | not yet, and end of support | — |
+| Windows 10 LTSB 2015 | 10240 | x86, update installed at first boot | yes, physical (2 GB netbook) |
+
+LTSB 2015 and LTSB 2016 are out of support. The 2015 disc exists as a last resort for hardware
+nothing current runs on: its cumulative update cannot be applied offline at all, so it is
+carried on the disc and installed on first boot (DESIGN.md explains why).
+
+The committed catalog carries August 2026's updates. Refreshing it is blocked on a design
+decision about out-of-band releases; [AGENTS.md](AGENTS.md) has the details.
 
 ---
 
@@ -45,8 +52,9 @@ edition; the Update Catalog gives the download URLs and digests. Both are scrape
 maintainer-side generator in CI, never on a user's machine, and the result is `catalog.json` —
 the contract everything downstream reads.
 
-**Download.** Images come from archived copies and are trusted only by hash; update packages
-come from Microsoft. Everything is verified by reading the file back, and every `.msu` has its
+**Download.** Images come from mirrors (archive.org, NTriver Drive) and are trusted only by hash,
+corroborated against an independent publisher where one exists; update packages come from
+Microsoft. Everything is verified by reading the file back, and every `.msu` has its
 Authenticode signature checked before it is injected.
 
 **Inspect.** One ISO holds several editions as real WIM indices, and which index holds which
@@ -78,7 +86,10 @@ redistributable. It is detected on the system instead.
 
 **It does not remove components.** LTSC already ships without the Store, Cortana and the
 provisioned consumer apps — that absence is what LTSC *is*. Debloat scripts aimed at the
-consumer channel mostly find nothing here and risk a dependency for the rest.
+consumer channel mostly find nothing here and risk a dependency for the rest. What it can do is
+*configure* an image: `profiles/` holds settings written into the image's own registry before
+first boot, every one reversible from the running system. `profiles/lowmem-hdd` is the one that
+exists so far, for 2 GB machines on spinning disks.
 
 ---
 
@@ -109,3 +120,13 @@ Go 1.26.6, no dependencies.
 go build ./...
 go test ./...
 ```
+
+Building a disc needs more: Windows, an elevated session, and the Windows ADK Deployment Tools
+for `oscdimg`. [docs/SETUP.md](docs/SETUP.md) covers the machine, and the order the tools in
+`internal/tools/` run in.
+
+## Contributing
+
+Contributions are welcome, from people and from coding agents. [CONTRIBUTING.md](CONTRIBUTING.md)
+says how changes are made and reviewed; [AGENTS.md](AGENTS.md) holds the rules every change
+follows and is what an agent working in this repository reads first.
